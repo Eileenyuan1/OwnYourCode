@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getCurrentUser } from '@/lib/auth/current-user'
 import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
 import { importRepoAction } from './actions'
 import { initialImportState } from './import-state'
 
 vi.mock('@/lib/github/fetch-repo-tree', () => ({ fetchRepoTree: vi.fn() }))
+vi.mock('@/lib/auth/current-user', () => ({ getCurrentUser: vi.fn() }))
 
 const fetchRepoTreeMock = vi.mocked(fetchRepoTree)
+const getCurrentUserMock = vi.mocked(getCurrentUser)
 
 function formWith(url?: string | Blob): FormData {
   const formData = new FormData()
@@ -17,11 +20,24 @@ function formWith(url?: string | Blob): FormData {
 describe('importRepoAction', () => {
   beforeEach(() => {
     fetchRepoTreeMock.mockReset()
+    getCurrentUserMock.mockResolvedValue({ id: 'user-1', name: 'Student' })
     vi.stubEnv('GITHUB_TOKEN', '')
   })
 
   afterEach(() => {
     vi.unstubAllEnvs()
+  })
+
+  it('rejects signed out users without calling GitHub', async () => {
+    getCurrentUserMock.mockResolvedValue(null)
+
+    const state = await importRepoAction(
+      initialImportState,
+      formWith('https://github.com/owner/repo'),
+    )
+
+    expect(state).toEqual({ status: 'error', error: expect.stringMatching(/sign in/i) })
+    expect(fetchRepoTreeMock).not.toHaveBeenCalled()
   })
 
   describe('rejects bad input without calling GitHub', () => {
