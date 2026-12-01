@@ -2,7 +2,7 @@
 
 **Dates:** 24 to 25 November 2026
 **Goal:** Finish HW4 on OwnYourCode: Claude Code setup, the §5.1 import rules, and the public import page.
-**Board:** [OwnYourCode project](https://github.com/users/RipZou/projects/4)
+**Board:** [OwnYourCode project](https://github.com/users/Eileenyuan1/projects/2)
 **Issues:** [#7](https://github.com/Eileenyuan1/OwnYourCode/issues/7) and [#8](https://github.com/Eileenyuan1/OwnYourCode/issues/8), both closed.
 
 ## Planning
