@@ -1,5 +1,6 @@
 'use server'
 
+import { getCurrentUser } from '@/lib/auth/current-user'
 import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
 import { importRepo } from '@/lib/services/import-repo'
 import type { ImportState } from './import-state'
@@ -10,7 +11,9 @@ export async function importRepoAction(
   _prevState: ImportState,
   formData: FormData,
 ): Promise<ImportState> {
-  // TODO(F1): require sign in and apply a per user rate limit before calling GitHub.
+  const user = await getCurrentUser()
+  if (!user) return { status: 'error', error: 'Please sign in to import a repo.' }
+  // TODO: apply a per user rate limit before calling GitHub.
 
   const url = formData.get('url')
   if (typeof url !== 'string' || url.trim() === '') {

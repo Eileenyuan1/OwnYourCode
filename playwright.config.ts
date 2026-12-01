@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test'
 
 const port = 3100
 
+// Test-only secret, shared with e2e/sign-in.ts to build session cookies.
+export const e2eAuthSecret = 'e2e-only-secret-not-for-production'
+
 // Playwright requires a default export for its config file.
 export default defineConfig({
   testDir: './e2e',
@@ -21,5 +24,6 @@ export default defineConfig({
         url: `http://localhost:${port}/import`,
         reuseExistingServer: !process.env.CI,
         timeout: 180_000,
+        env: { AUTH_SECRET: e2eAuthSecret, AUTH_TRUST_HOST: 'true' },
       },
 })
