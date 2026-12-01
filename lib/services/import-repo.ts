@@ -6,8 +6,7 @@ export type ImportRepoDeps = {
 }
 
 export type ImportRepoResult =
-  | { ok: true; owner: string; repo: string; files: RepoFile[] }
-  | { ok: false; error: string }
+  { ok: true; owner: string; repo: string; files: RepoFile[] } | { ok: false; error: string }
 
 export async function importRepo(url: string, deps: ImportRepoDeps): Promise<ImportRepoResult> {
   const parsed = parseGitHubUrl(url)

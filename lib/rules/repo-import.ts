@@ -1,6 +1,5 @@
 export type ParseGitHubUrlResult =
-  | { ok: true; owner: string; repo: string }
-  | { ok: false; error: string }
+  { ok: true; owner: string; repo: string } | { ok: false; error: string }
 
 const ALLOWED_HOSTS = ['github.com', 'www.github.com']
 
@@ -50,14 +49,51 @@ const LOCK_FILES = new Set([
 
 const IGNORED_EXTENSIONS = new Set([
   // Images
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.tiff', '.avif', '.heic', '.svg',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+  '.ico',
+  '.tiff',
+  '.avif',
+  '.heic',
+  '.svg',
   // Videos
-  '.mp4', '.mov', '.avi', '.mkv', '.webm', '.m4v',
+  '.mp4',
+  '.mov',
+  '.avi',
+  '.mkv',
+  '.webm',
+  '.m4v',
   // Fonts
-  '.woff', '.woff2', '.ttf', '.otf', '.eot',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.otf',
+  '.eot',
   // Binaries
-  '.exe', '.dll', '.so', '.dylib', '.bin', '.o', '.a', '.class', '.jar', '.wasm', '.pyc',
-  '.zip', '.tar', '.gz', '.tgz', '.7z', '.rar', '.pdf', '.mp3', '.wav',
+  '.exe',
+  '.dll',
+  '.so',
+  '.dylib',
+  '.bin',
+  '.o',
+  '.a',
+  '.class',
+  '.jar',
+  '.wasm',
+  '.pyc',
+  '.zip',
+  '.tar',
+  '.gz',
+  '.tgz',
+  '.7z',
+  '.rar',
+  '.pdf',
+  '.mp3',
+  '.wav',
 ])
 
 export function shouldIgnorePath(path: string): boolean {
@@ -73,17 +109,13 @@ export function shouldIgnorePath(path: string): boolean {
 
 export type RepoFile = { path: string; size: number }
 
-export type FilterRepoFilesResult =
-  | { ok: true; files: RepoFile[] }
-  | { ok: false; error: string }
+export type FilterRepoFilesResult = { ok: true; files: RepoFile[] } | { ok: false; error: string }
 
 const MAX_FILE_SIZE = 102_400
 const MAX_FILE_COUNT = 200
 
 export function filterRepoFiles(files: RepoFile[]): FilterRepoFilesResult {
-  const kept = files.filter(
-    (file) => !shouldIgnorePath(file.path) && file.size <= MAX_FILE_SIZE,
-  )
+  const kept = files.filter((file) => !shouldIgnorePath(file.path) && file.size <= MAX_FILE_SIZE)
 
   if (kept.length === 0) {
     return { ok: false, error: 'No supported source files found.' }

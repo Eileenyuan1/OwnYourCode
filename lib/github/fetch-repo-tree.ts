@@ -1,8 +1,6 @@
 import type { RepoFile } from '@/lib/rules/repo-import'
 
-export type FetchRepoTreeResult =
-  | { ok: true; files: RepoFile[] }
-  | { ok: false; error: string }
+export type FetchRepoTreeResult = { ok: true; files: RepoFile[] } | { ok: false; error: string }
 
 export type FetchRepoTreeOptions = {
   token?: string
