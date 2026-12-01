@@ -42,3 +42,9 @@ next-env.d.ts
 
 # claude code
 .claude/settings.local.json
+
+# playwright
+/playwright-report
+/test-results
+/blob-report
+/playwright/.cache
