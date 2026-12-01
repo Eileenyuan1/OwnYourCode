@@ -1,0 +1,10 @@
+#!/bin/sh
+# Pre-commit secrets scan. Installed by `npm ci` through the prepare script.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --no-banner || {
+    echo "gitleaks found a possible secret in the staged changes. Commit blocked."
+    exit 1
+  }
+else
+  echo "warning: gitleaks is not installed (brew install gitleaks). CI will still scan for secrets."
+fi
