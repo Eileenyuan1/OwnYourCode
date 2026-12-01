@@ -20,7 +20,7 @@ const reasons = [
   ],
   [relative.startsWith('.git/'), 'the .git folder is managed by git'],
   [
-    relative.startsWith('docs/session-logs/'),
+    relative.startsWith('docs/session-logs/') || relative === 'docs/session-log.md',
     'session logs are evidence and must stay as recorded',
   ],
 ]

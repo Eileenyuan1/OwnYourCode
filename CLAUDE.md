@@ -76,7 +76,7 @@ Every API route must check access to repo/session (OWASP A01). AI endpoints requ
 
 ## Claude Code Setup
 
-- **Hooks:** `protect-files` (blocks `.env*`, lock file, session logs), `format-on-edit` (Prettier + ESLint), `test-on-stop` (`npm test`)
+- **Hooks:** `protect-files` (blocks `.env*`, lock file, session logs), `format-on-edit` (Prettier + ESLint), `test-on-stop` (`npm test`). Hooks only see Edit and Write, so they are guardrails, not a security boundary.
 - **Skills:** `/tdd-feature`, `/create-pr`, `/review-pr` (C.L.E.A.R.)
 - **Agent:** `security-reviewer`
 - **MCP:** Playwright (`.mcp.json`)
