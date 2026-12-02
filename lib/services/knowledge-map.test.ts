@@ -79,6 +79,7 @@ describe('getKnowledgeMap', () => {
     expect(await getKnowledgeMap('user-2', 'repo-1', d)).toEqual({
       ok: false,
       error: 'Repo not found.',
+      notFound: true,
     })
     expect(d.maps.findTopics).not.toHaveBeenCalled()
   })
@@ -118,6 +119,7 @@ describe('createKnowledgeMap', () => {
     expect(await createKnowledgeMap('user-2', 'repo-1', d)).toEqual({
       ok: false,
       error: 'Repo not found.',
+      notFound: true,
     })
     expect(d.fetchFileContents).not.toHaveBeenCalled()
     expect(d.generate).not.toHaveBeenCalled()

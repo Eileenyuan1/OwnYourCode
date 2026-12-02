@@ -20,6 +20,10 @@ export async function generateKnowledgeMapAction(repoId: string): Promise<MapSta
     console.warn('access denied: generateKnowledgeMapAction without a session')
     return { status: 'error', error: 'Please sign in first.' }
   }
+  // The argument comes from the client: accept only a plain id string (A01 hardening).
+  if (typeof repoId !== 'string' || !/^[a-z0-9]{1,64}$/.test(repoId)) {
+    return { status: 'error', error: 'Repo not found.' }
+  }
   // TODO(#26): apply a per user rate limit before calling GitHub or Claude.
 
   try {
@@ -31,7 +35,11 @@ export async function generateKnowledgeMapAction(repoId: string): Promise<MapSta
       fetchFileContents: (owner, name, paths) => fetchFileContents(owner, name, paths),
       generate: (repo) => generateKnowledgeMap(repo),
     })
-    if (!result.ok) return { status: 'error', error: result.error }
+    if (!result.ok) {
+      if (result.notFound)
+        console.warn('access denied: knowledge map for a repo the user does not own')
+      return { status: 'error', error: result.error }
+    }
   } catch (error) {
     // A05 and A09: log only the error type; messages can hold query details.
     console.error(

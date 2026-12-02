@@ -24,7 +24,11 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
     repos: createRepoStore(db),
     maps: createKnowledgeMapStore(db),
   })
-  if (!view.ok) notFound()
+  if (!view.ok) {
+    // A09: log the denial without user data.
+    console.warn('access denied: repo page for a repo the user does not own')
+    notFound()
+  }
 
   const { repo, topics } = view
   return (

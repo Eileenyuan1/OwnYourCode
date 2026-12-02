@@ -26,13 +26,15 @@ export type KnowledgeMapDeps = {
   generate: (repo: RepoSnapshot) => Promise<GenerateKnowledgeMapResult>
 }
 
+/** `notFound` marks an unknown or another user's repo, so callers can log the denial (A09). */
+export type KnowledgeMapFailure = { ok: false; error: string; notFound?: true }
+
 export type KnowledgeMapView =
-  { ok: true; repo: SavedRepo; topics: KnowledgeTopic[] | null } | { ok: false; error: string }
+  { ok: true; repo: SavedRepo; topics: KnowledgeTopic[] | null } | KnowledgeMapFailure
 
-export type CreateKnowledgeMapResult =
-  { ok: true; topics: KnowledgeTopic[] } | { ok: false; error: string }
+export type CreateKnowledgeMapResult = { ok: true; topics: KnowledgeTopic[] } | KnowledgeMapFailure
 
-const NOT_FOUND = 'Repo not found.'
+const NOT_FOUND: KnowledgeMapFailure = { ok: false, error: 'Repo not found.', notFound: true }
 
 /** The repo and its saved map, if the repo belongs to this user (A01). Never calls Claude. */
 export async function getKnowledgeMap(
@@ -41,7 +43,7 @@ export async function getKnowledgeMap(
   deps: Pick<KnowledgeMapDeps, 'repos' | 'maps'>,
 ): Promise<KnowledgeMapView> {
   const repo = await deps.repos.getByIdForUser(userId, repoId)
-  if (!repo) return { ok: false, error: NOT_FOUND }
+  if (!repo) return NOT_FOUND
   return { ok: true, repo, topics: await deps.maps.findTopics(repo.id) }
 }
 
@@ -52,7 +54,7 @@ export async function createKnowledgeMap(
   deps: KnowledgeMapDeps,
 ): Promise<CreateKnowledgeMapResult> {
   const repo = await deps.repos.getByIdForUser(userId, repoId)
-  if (!repo) return { ok: false, error: NOT_FOUND }
+  if (!repo) return NOT_FOUND
 
   const saved = await deps.maps.findTopics(repo.id)
   if (saved) return { ok: true, topics: saved }
