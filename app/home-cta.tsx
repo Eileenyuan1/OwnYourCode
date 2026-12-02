@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { connection } from 'next/server'
-import { auth, signIn } from '@/auth'
+import { auth, signIn } from '@/lib/auth/auth'
 
 const primary =
   'inline-flex items-center rounded-md bg-foreground px-5 py-2.5 font-medium text-background hover:opacity-90'

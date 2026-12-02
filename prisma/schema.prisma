@@ -9,15 +9,16 @@ datasource db {
 
 /// A public GitHub repo imported by one user (#10).
 model Repo {
-  id        String     @id @default(cuid())
+  id        String           @id @default(cuid())
   /// GitHub account id from #9.
   userId    String
   /// Lowercased, since GitHub names are case insensitive.
   owner     String
   /// Lowercased, since GitHub names are case insensitive.
   name      String
-  createdAt DateTime   @default(now())
+  createdAt DateTime         @default(now())
   files     RepoFile[]
+  topics    KnowledgeTopic[]
 
   @@unique([userId, owner, name])
 }
@@ -36,4 +37,19 @@ model RepoFile {
 
   @@unique([repoId, path])
   @@index([repoId, position])
+}
+
+/// One topic of a repo's knowledge map (F3). The map is generated once per repo and reused.
+model KnowledgeTopic {
+  id        String   @id @default(cuid())
+  repoId    String
+  repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  /// Order the model listed the topics in.
+  position  Int
+  title     String
+  summary   String
+  /// `path` or `path:start-end`, already checked against the repo's files.
+  citations String[]
+
+  @@unique([repoId, position])
 }
