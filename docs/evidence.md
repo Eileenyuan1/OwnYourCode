@@ -3,6 +3,7 @@
 | Rubric item | Where |
 |---|---|
 | CLAUDE.md, @imports, evolution | [CLAUDE.md](../CLAUDE.md); `git log -- CLAUDE.md` |
+| Auto-memory | [memory.png](evidence/memory.png), [memory-folder.png](evidence/memory-folder.png) |
 | Skills, v1 to v2 | [.claude/skills/](../.claude/skills/); `/tdd-feature` v2 in [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24) |
 | Skill use | logs [13](session-logs/13-security-review-and-create-pr.txt), [14](session-logs/14-worktree-tdd-mastery.txt), [15](session-logs/15-worktree-tdd-peer-mock.txt), [16](session-logs/16-review-mastery-and-peer-mock.txt), [17](session-logs/17-worktree-prisma-save-repo.txt), [19](session-logs/19-review-save-repo.txt) |
 | Hooks | [.claude/settings.json](../.claude/settings.json); log [18](session-logs/18-hooks-demo.txt) |
@@ -17,4 +18,4 @@
 | Sprints, standups, retros | [sprints/](sprints/) |
 | Issues, PRs | [issues](https://github.com/Eileenyuan1/OwnYourCode/issues?q=is%3Aissue), [PRs](https://github.com/Eileenyuan1/OwnYourCode/pulls?q=is%3Apr) |
 
-Not done: auto-memory screenshot, blog, video, reflections, showcase form. Bonus: the app agent uses the Anthropic SDK tool runner, not the Claude Agent SDK.
+Not done: blog, video, reflections, showcase form. Bonus: the app agent uses the Anthropic SDK tool runner, not the Claude Agent SDK.
