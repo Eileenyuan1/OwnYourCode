@@ -38,8 +38,8 @@ Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (p
 
 **Directory Structure:**
 - `app/`: Next.js App Router pages and layouts
-- `lib/rules/`: Business logic as pure functions (for TDD) (planned)
-- `lib/ai/`: Claude API wrapper (single point for mocking) (planned)
+- `lib/rules/`: Business logic as pure functions (for TDD)
+- `lib/ai/`: Claude API wrapper (`claude.ts`, single point for mocking) and read-only agent tools (`repo-tools.ts`)
 - `docs/`: Documentation
 - `public/`: Static assets
 
@@ -64,7 +64,7 @@ Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (p
 
 ## AI Agent Design
 
-**Tools:** `list_files(path)`, `read_file(path)`, `search_code(query)` (to be implemented)
+**Tools:** `list_files(path)`, `read_file(path)`, `search_code(query)` in `lib/ai/repo-tools.ts`; citations checked by `lib/rules/citations.ts`
 
 **Grounding:** Every explanation, question, and verdict requires ≥1 citation to an existing file; invalid citations trigger regeneration; answer verification checks claims against code.
 
