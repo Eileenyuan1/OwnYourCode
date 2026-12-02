@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { auth } from '@/auth'
+import { auth } from '@/lib/auth/auth'
 import { getSignInRedirect } from '@/lib/rules/route-access'
 
 // Optimistic check from the session cookie. Server actions and routes still call getCurrentUser.
