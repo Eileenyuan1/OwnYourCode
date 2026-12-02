@@ -26,9 +26,9 @@
   ## Findings
 
   **1. Medium (A01, defence in depth): pages trust the proxy alone.**
-  `/Users/eileenyuan/Desktop/NEU/GitHub/ownyourcode/.claude/worktrees/pr-review-
+  `.claude/worktrees/pr-review-
   kanban-setup-774e91/proxy.ts:6-13` and
-  `/Users/eileenyuan/Desktop/NEU/GitHub/ownyourcode/.claude/worktrees/pr-review-
+  `.claude/worktrees/pr-review-
   kanban-setup-774e91/app/import/page.tsx`
   - **Problem:** `/import` relies only on the proxy redirect. Today that's
   acceptable because the page shows only a static form and `importRepoAction`
@@ -44,7 +44,7 @@
   comment or `docs/security.md` would make the rule explicit.
 
   **2. Medium (rate limits, DoD): no rate limit on import.**
-  `/Users/eileenyuan/Desktop/NEU/GitHub/ownyourcode/.claude/worktrees/pr-review-
+  `.claude/worktrees/pr-review-
   kanban-setup-774e91/app/import/actions.ts:16`
   - **Problem:** the action now requires sign in, but the TODO for a per user
   limit is still there. Any signed in user can call the action in a loop. Each
@@ -55,7 +55,7 @@
   `importRepo`, or open a tracked issue linked from the TODO so it isn't lost.
 
   **3. Low (A04, future breakage): session strategy is implicit.**
-  `/Users/eileenyuan/Desktop/NEU/GitHub/ownyourcode/.claude/worktrees/pr-review-
+  `.claude/worktrees/pr-review-
   kanban-setup-774e91/auth.ts:5-13`
   - **Problem:** the strategy is JWT only because no adapter is set. When the
   planned Prisma adapter is added, Auth.js switches to database sessions. The
@@ -74,9 +74,9 @@
   when Prisma lands.
 
   **5. Low (informational, A02 and A05): test secret is hardcoded.**
-  `/Users/eileenyuan/Desktop/NEU/GitHub/ownyourcode/.claude/worktrees/pr-review-
+  `.claude/worktrees/pr-review-
   kanban-setup-774e91/playwright.config.ts:6` and
-  `/Users/eileenyuan/Desktop/NEU/GitHub/ownyourcode/.claude/worktrees/pr-review-
+  `.claude/worktrees/pr-review-
   kanban-setup-774e91/.github/workflows/ci.yml:51`
   - **Problem:** `AUTH_SECRET` is clearly test only and is set only on the e2e
   job and the Playwright web server, so it isn't a real leak. Two small issues:
@@ -89,7 +89,7 @@
   already sets trust host itself.
 
   **6. Low (A01 hygiene): matcher skips every path starting with `api`.**
-  `/Users/eileenyuan/Desktop/NEU/GitHub/ownyourcode/.claude/worktrees/pr-review-
+  `.claude/worktrees/pr-review-
   kanban-setup-774e91/proxy.ts:13`
   - **Problem:** `(?!api|...)` has no trailing slash, so it also skips any page
   whose path merely starts with `api`, such as `/apidocs`. It also means future
