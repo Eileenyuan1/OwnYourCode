@@ -17,6 +17,14 @@ export function isRepoRelative(path: string): boolean {
   return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
 }
 
+/** Formats a citation back to `path`, `path:7` or `path:20-35`. */
+export function formatCitation({ path, startLine, endLine }: Citation): string {
+  if (startLine === undefined) return path
+  return startLine === endLine || endLine === undefined
+    ? `${path}:${startLine}`
+    : `${path}:${startLine}-${endLine}`
+}
+
 /** Parses `src/a.ts` or `src/a.ts:20-35` (or `src/a.ts:20`). Returns null when malformed. */
 export function parseCitation(text: string): Citation | null {
   const match = CITATION.exec(text.trim())

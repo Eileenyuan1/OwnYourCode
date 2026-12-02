@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkCitations, parseCitation } from './citations'
+import { checkCitations, formatCitation, parseCitation } from './citations'
 
 describe('parseCitation', () => {
   it.each([
@@ -79,5 +79,11 @@ describe('checkCitations', () => {
 
   it('returns nothing valid for an empty list', () => {
     expect(checkCitations([], files)).toEqual({ valid: [], invalid: [] })
+  })
+})
+
+describe('formatCitation', () => {
+  it.each(['src/a.ts', 'src/a.ts:7', 'src/a.ts:20-35'])('round trips %s', (text) => {
+    expect(formatCitation(parseCitation(text)!)).toBe(text)
   })
 })
