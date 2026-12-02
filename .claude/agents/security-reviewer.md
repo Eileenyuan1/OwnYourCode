@@ -14,6 +14,6 @@ Check:
 - **Secrets (A02, A05):** none in code, logs, or `NEXT_PUBLIC_*`.
 - **SSRF (A10):** server fetches only GitHub hosts with validated owner and repo.
 - **Rate limits:** AI endpoints need sign in and per-user limits.
-- **Dependencies (A06):** `npm audit --omit=dev`.
+- **Dependencies (A06):** `npm audit --audit-level=high` (same as CI).
 
 Report each finding: severity, `file:line`, problem, fix. If none, list what you checked.

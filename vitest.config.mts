@@ -16,6 +16,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['app/**/*.{ts,tsx}', 'lib/**/*.ts'],
+      // Pages and the layout only compose components; Playwright E2E covers them.
       exclude: ['**/*.test.{ts,tsx}', 'app/**/page.tsx', 'app/layout.tsx'],
       reporter: ['text', 'html', 'json-summary'],
       // Project 3 requires at least 70% coverage.

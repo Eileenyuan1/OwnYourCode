@@ -8,7 +8,10 @@ const input = JSON.parse(readFileSync(0, 'utf8'))
 if (input.stop_hook_active) process.exit(0)
 
 const cwd = process.env.CLAUDE_PROJECT_DIR
-const status = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).stdout
+const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+  cwd,
+  encoding: 'utf8',
+}).stdout
 const codeChanged = status.split('\n').some((line) => /\.(ts|tsx|mts)$/.test(line.trim()))
 if (!codeChanged) process.exit(0)
 
