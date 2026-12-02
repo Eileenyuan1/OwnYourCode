@@ -1,15 +1,26 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getCurrentUser } from '@/lib/auth/current-user'
+import { getDb } from '@/lib/db/client'
+import { lazyRepoStore, type DbRepoStore } from '@/lib/db/repos'
 import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
 import { importRepoAction } from './actions'
 import { initialImportState } from './import-state'
 
 vi.mock('@/lib/github/fetch-repo-tree', () => ({ fetchRepoTree: vi.fn() }))
 vi.mock('@/lib/auth/current-user', () => ({ getCurrentUser: vi.fn() }))
+vi.mock('@/lib/db/client', () => ({ getDb: vi.fn() }))
+vi.mock('@/lib/db/repos', () => ({ lazyRepoStore: vi.fn() }))
 
 const fetchRepoTreeMock = vi.mocked(fetchRepoTree)
 const getCurrentUserMock = vi.mocked(getCurrentUser)
+const lazyRepoStoreMock = vi.mocked(lazyRepoStore)
+
+const store = {
+  findForUser: vi.fn<DbRepoStore['findForUser']>(),
+  create: vi.fn<DbRepoStore['create']>(),
+  getByIdForUser: vi.fn<DbRepoStore['getByIdForUser']>(),
+}
 
 function formWith(url?: string | Blob): FormData {
   const formData = new FormData()
@@ -22,6 +33,14 @@ describe('importRepoAction', () => {
     fetchRepoTreeMock.mockReset()
     getCurrentUserMock.mockResolvedValue({ id: 'user-1', name: 'Student' })
     vi.stubEnv('GITHUB_TOKEN', '')
+    store.findForUser.mockReset().mockResolvedValue(null)
+    store.create.mockReset().mockImplementation(async (_userId, owner, name, files) => ({
+      id: 'repo-1',
+      owner,
+      name,
+      files,
+    }))
+    lazyRepoStoreMock.mockReset().mockReturnValue(store)
   })
 
   afterEach(() => {
@@ -91,6 +110,8 @@ describe('importRepoAction', () => {
 
     expect(state).toEqual({
       status: 'success',
+      repoId: 'repo-1',
+      reused: false,
       owner: 'owner',
       repo: 'repo',
       files: [{ path: 'src/index.ts', size: 120 }],
@@ -103,6 +124,78 @@ describe('importRepoAction', () => {
     const state = await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
 
     expect(state).toEqual({ status: 'error', error: 'GitHub rate limit reached.' })
+  })
+
+  describe('saving (#10)', () => {
+    beforeEach(() => {
+      fetchRepoTreeMock.mockResolvedValue({ ok: true, files: [{ path: 'a.ts', size: 1 }] })
+    })
+
+    it('saves under the signed in user id, using the database client lazily', async () => {
+      await importRepoAction(initialImportState, formWith('https://github.com/Owner/Repo'))
+
+      expect(lazyRepoStoreMock).toHaveBeenCalledWith(getDb)
+      expect(getDb).not.toHaveBeenCalled()
+      expect(store.findForUser).toHaveBeenCalledWith('user-1', 'owner', 'repo')
+      expect(store.create).toHaveBeenCalledWith('user-1', 'owner', 'repo', [
+        { path: 'a.ts', size: 1 },
+      ])
+    })
+
+    it('never touches the store for a signed out user', async () => {
+      getCurrentUserMock.mockResolvedValue(null)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
+
+      expect(store.findForUser).not.toHaveBeenCalled()
+      expect(store.create).not.toHaveBeenCalled()
+      vi.mocked(console.warn).mockRestore()
+    })
+
+    it('never touches the store for an invalid URL', async () => {
+      await importRepoAction(initialImportState, formWith('https://gitlab.com/o/r'))
+
+      expect(store.findForUser).not.toHaveBeenCalled()
+      expect(store.create).not.toHaveBeenCalled()
+    })
+
+    it('returns the saved repo as reused without calling GitHub', async () => {
+      store.findForUser.mockResolvedValue({
+        id: 'repo-9',
+        owner: 'o',
+        name: 'r',
+        files: [{ path: 'saved.ts', size: 7 }],
+      })
+
+      const state = await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
+
+      expect(state).toEqual({
+        status: 'success',
+        repoId: 'repo-9',
+        reused: true,
+        owner: 'o',
+        repo: 'r',
+        files: [{ path: 'saved.ts', size: 7 }],
+      })
+      expect(fetchRepoTreeMock).not.toHaveBeenCalled()
+      expect(store.create).not.toHaveBeenCalled()
+    })
+
+    it('turns a database error into a generic message and logs no details', async () => {
+      store.create.mockRejectedValue(new Error('connect failed for db-internal-host query details'))
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      const state = await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
+
+      expect(state).toEqual({
+        status: 'error',
+        error: 'Could not save this repo. Please try again.',
+      })
+      expect(error).toHaveBeenCalledOnce()
+      expect(String(error.mock.calls[0])).not.toMatch(/db-internal-host|query details/)
+      error.mockRestore()
+    })
   })
 
   describe('GitHub token', () => {

@@ -1,11 +1,14 @@
 'use server'
 
 import { getCurrentUser } from '@/lib/auth/current-user'
+import { getDb } from '@/lib/db/client'
+import { lazyRepoStore } from '@/lib/db/repos'
 import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
-import { importRepo } from '@/lib/services/import-repo'
+import { importRepoForUser, type ImportRepoForUserResult } from '@/lib/services/import-repo'
 import type { ImportState } from './import-state'
 
 const MAX_URL_LENGTH = 500
+const SAVE_FAILED = 'Could not save this repo. Please try again.'
 
 export async function importRepoAction(
   _prevState: ImportState,
@@ -28,16 +31,31 @@ export async function importRepoAction(
   }
 
   const token = process.env.GITHUB_TOKEN || undefined
-  const result = await importRepo(url.trim(), {
-    fetchRepoTree: (owner, repo) => fetchRepoTree(owner, repo, { token }),
-  })
+  let result: ImportRepoForUserResult
+  try {
+    // A01: the repo is saved and looked up only under the signed in user's id.
+    result = await importRepoForUser(user.id, url.trim(), {
+      fetchRepoTree: (owner, repo) => fetchRepoTree(owner, repo, { token }),
+      repos: lazyRepoStore(getDb),
+    })
+  } catch (error) {
+    // A05 and A09: no stack trace to the user; log only the error type, never the
+    // message, which can carry query details or the connection string.
+    console.error(
+      `importRepoAction: save failed (${error instanceof Error ? error.name : 'unknown'})`,
+    )
+    return { status: 'error', error: SAVE_FAILED }
+  }
   if (!result.ok) return { status: 'error', error: result.error }
 
   // Return only what the page renders.
+  const { repo, reused } = result
   return {
     status: 'success',
-    owner: result.owner,
-    repo: result.repo,
-    files: result.files.map(({ path, size }) => ({ path, size })),
+    repoId: repo.id,
+    reused,
+    owner: repo.owner,
+    repo: repo.name,
+    files: repo.files.map(({ path, size }) => ({ path, size })),
   }
 }

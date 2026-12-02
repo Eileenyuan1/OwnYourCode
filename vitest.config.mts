@@ -22,7 +22,8 @@ export default defineConfig({
       provider: 'v8',
       include: ['app/**/*.{ts,tsx}', 'lib/**/*.ts'],
       // Pages and the layout only compose components; Playwright E2E covers them.
-      exclude: ['**/*.test.{ts,tsx}', 'app/**/page.tsx', 'app/layout.tsx'],
+      // The Prisma client in lib/generated is generated code.
+      exclude: ['**/*.test.{ts,tsx}', 'app/**/page.tsx', 'app/layout.tsx', 'lib/generated/**'],
       reporter: ['text', 'html', 'json-summary'],
       // Project 3 requires at least 70% coverage.
       thresholds: { lines: 70, functions: 70, branches: 70, statements: 70 },

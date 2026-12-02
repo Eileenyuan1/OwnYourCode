@@ -1,0 +1,39 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A public GitHub repo imported by one user (#10).
+model Repo {
+  id        String     @id @default(cuid())
+  /// GitHub account id from #9.
+  userId    String
+  /// Lowercased, since GitHub names are case insensitive.
+  owner     String
+  /// Lowercased, since GitHub names are case insensitive.
+  name      String
+  createdAt DateTime   @default(now())
+  files     RepoFile[]
+
+  @@unique([userId, owner, name])
+}
+
+/// A file kept after the §5.1 filter and size rules.
+model RepoFile {
+  id       String  @id @default(cuid())
+  repoId   String
+  repo     Repo    @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  path     String
+  size     Int
+  /// Position in the GitHub tree, so files keep their original order (§5.1).
+  position Int
+  /// File text, filled later by the knowledge map work.
+  content  String?
+
+  @@unique([repoId, path])
+  @@index([repoId, position])
+}

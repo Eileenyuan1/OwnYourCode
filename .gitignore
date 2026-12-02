@@ -49,5 +49,8 @@ next-env.d.ts
 /blob-report
 /playwright/.cache
 
+# prisma client (generated on install)
+/lib/generated/
+
 # claude code worktrees (other checkouts of this repo)
 /.claude/worktrees/

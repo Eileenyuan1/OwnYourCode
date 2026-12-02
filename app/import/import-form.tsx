@@ -48,6 +48,11 @@ export function ImportForm() {
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 {state.files.length} {state.files.length === 1 ? 'file' : 'files'} kept
               </p>
+              {state.reused && (
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  Already imported. Showing your saved files.
+                </p>
+              )}
             </div>
             <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 font-mono text-sm dark:divide-zinc-800 dark:border-zinc-800">
               {state.files.map((file) => (

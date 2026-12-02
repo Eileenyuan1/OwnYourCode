@@ -58,6 +58,8 @@ describe('ImportForm', () => {
   it('shows the repo name, file count and kept files on success', async () => {
     actionMock.mockResolvedValue({
       status: 'success',
+      repoId: 'repo-1',
+      reused: false,
       owner: 'owner',
       repo: 'repo',
       files: [
@@ -71,13 +73,32 @@ describe('ImportForm', () => {
 
     expect(await screen.findByText('owner/repo')).toBeTruthy()
     expect(screen.getByText(/2 files kept/i)).toBeTruthy()
+    expect(screen.queryByText(/already imported/i)).toBeNull()
     const items = screen.getAllByRole('listitem').map((li) => li.textContent)
     expect(items).toEqual(['README.md512 B', 'src/index.ts2.0 KB'])
+  })
+
+  it('says when the repo was already imported', async () => {
+    actionMock.mockResolvedValue({
+      status: 'success',
+      repoId: 'repo-1',
+      reused: true,
+      owner: 'owner',
+      repo: 'repo',
+      files: [{ path: 'a.ts', size: 1 }],
+    })
+    render(<ImportForm />)
+
+    await submit('https://github.com/owner/repo')
+
+    expect(await screen.findByText(/already imported/i)).toBeTruthy()
   })
 
   it('uses the singular for one kept file', async () => {
     actionMock.mockResolvedValue({
       status: 'success',
+      repoId: 'repo-1',
+      reused: false,
       owner: 'o',
       repo: 'r',
       files: [{ path: 'a.ts', size: 1 }],

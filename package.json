@@ -14,10 +14,14 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "git config core.hooksPath .githooks || true",
+    "postinstall": "prisma generate",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = production ]; then prisma migrate deploy; fi && next build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "next": "16.4.6",
     "next-auth": "5.0.0-beta.32",
     "react": "19.3.0",
@@ -26,6 +30,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@playwright/test": "1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@testing-library/dom": "^10.4.2",
@@ -39,9 +44,14 @@
     "eslint-config-next": "16.4.6",
     "eslint-config-prettier": "10.1.9",
     "jsdom": "^29.1.1",
+    "pglite-prisma-adapter": "0.7.2",
     "prettier": "3.10.1",
+    "prisma": "7.10.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.1"
+  },
+  "overrides": {
+    "effect": "3.22.6"
   }
 }

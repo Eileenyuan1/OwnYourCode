@@ -1,0 +1,2755 @@
+▗ ▗   ▖ ▖  Claude Code v2.1.334
+           Opus 5.5 · Claude Pro
+ ▘▘   ▝▝   ~/ownyourcode-save-repo
+
+
+❯ Read issue #10, @docs/PRD.md (F2 and §5.1), @CLAUDE.md, @docs/security.md,    
+  auth.ts, lib/auth/current-user.ts, lib/services/import-repo.ts, app/import/,  
+  and .github/workflows/ci.yml. Design a clean implementation plan for #10      
+  (PostgreSQL + Prisma schema for saved imported repos and kept files, thin DB  
+  wrapper in lib/db/, save-or-reuse behavior per signed-in user on (userId,     
+  owner, name), access checks, and keeping unit tests + CI Playwright E2E green 
+  without requiring secrets in CI). Do not write code yet — share the plan      
+  first.                                                                        
+  ⎿  Read docs/PRD.md (112 lines)
+  ⎿  Read CLAUDE.md (103 lines)
+  ⎿  Read docs/security.md (33 lines)
+
+  Read 16 files, listed 1 directory, ran 4 shell commands, did not run 1 other call (ctrl+o to expand)
+  ⎿  $ gh issue view 10 --comments; echo ---; ls app/import lib lib/* ; cat package.json; ls; ls prisma 2>/dev/null; cat .env.example 2>/dev/null | sed 's/=.*/=<redacted>/'
+  ⎿  1 action not run · permission denied · rule from shared project settings
+     │ Reason: Permission to use Bash with command gh issue view 10 --comments; echo ---; ls app/import lib lib/* ; cat package.json; ls; ls prisma ; cat .env.example has been denied.
+
+⏺ Reading done; checking one dependency question (a Postgres adapter for
+  in-process tests) before writing up the plan.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Plan for #10: save imported repos and reuse them per user
+
+  What I found
+
+  - Issue #10 asks for: kept files stored for the signed-in user, re-import
+    reuses the record, invalid URL / 0 files / more than 200 files create
+    nothing, and every repo action checks access by GitHub account id.
+  - Current flow: importRepoAction checks the session, then importRepo(url, { 
+    fetchRepoTree }) runs parse → GitHub → filter. Nothing is saved.
+  - Prisma version: on npm, the prisma package's latest tag is 8.0.0-rc.36, an
+    RC. The stable release is 7.10.1 (@prisma/client latest and
+    @prisma/adapter-pg are both 7.10.1). I'll pin 7.10.1 exactly.
+  - Constraints: E2E runs against a production build with no DATABASE_URL. The
+    test-on-stop hook runs npm test locally, so unit tests must not need Docker
+    or a database.
+
+  1. Schema (prisma/schema.prisma, Prisma 7 style)
+
+  prisma
+  generator client {
+    provider = "prisma-client"
+    output   = "../lib/generated/prisma"
+  }
+  datasource db { provider = "postgresql" }
+
+  model Repo {
+    id        String     @id @default(cuid())
+    userId    String     // GitHub account id from #9
+    owner     String
+    name      String
+    createdAt DateTime   @default(now())
+    files     RepoFile[]
+    @@unique([userId, owner, name])
+  }
+
+  model RepoFile {
+    id       String @id @default(cuid())
+    repoId   String
+    repo     Repo   @relation(fields: [repoId], references: [id], onDelete:
+  Cascade)
+    path     String
+    size     Int
+    position Int    // §5.1: kept files keep their original order
+    @@unique([repoId, path])
+    @@index([repoId, position])
+  }
+
+  - No User table yet. Auth is JWT with no adapter, so userId is the GitHub id
+    as a plain string. A table can come later without changing this key.
+  - Only paths and sizes are stored, not file contents. "Kept files" today means
+    the filtered tree. Contents can be fetched when read_file is built.
+  - prisma.config.ts reads process.env.DATABASE_URL without Prisma's throwing
+    env() helper, so prisma generate works in CI with no URL.
+  - Migrations are committed under prisma/migrations/.
+
+  2. Database layer in lib/db/
+
+  - client.ts: getDb() builds a PrismaClient with PrismaPg on first use and
+    caches it on globalThis for dev HMR. Because it is lazy, importing it during
+    next build or E2E never needs DATABASE_URL. It starts with import 
+    'server-only' (new small dependency).
+  - repos.ts: a Prisma implementation of a RepoStore interface:
+    - findForUser(userId, owner, name): repo plus files ordered by position, or
+      null.
+    - create(userId, owner, name, files): one nested create with
+      files.createMany, so it is atomic. On a P2002 unique violation (a
+      double-submit race), it re-reads and returns the existing repo.
+    - getByIdForUser(userId, repoId): always queries where: { id, userId }.
+      Another user's repo looks the same as a missing one, so its existence
+      doesn't leak. This is the A01 helper for future repo routes.
+  - Rules: no $queryRaw (A03). DB errors are caught at the action and replaced
+    with a generic "Could not save this repo" message, so no stack traces reach
+    users (A05).
+
+  3. Service and action
+
+  - importRepo(userId, url, deps), with deps = { fetchRepoTree, repos: RepoStore
+    }:
+    a. Parse the URL. If invalid, return the error and touch neither the DB nor
+       GitHub.
+    b. Look up findForUser. If found, return { ok, reused: true, repo } and skip
+       GitHub.
+    c. Fetch the tree, then filter it. 0 files or more than 200 returns the §5.1
+       error before any write.
+    d. create, then return { ok, reused: false, repo }.
+  - RepoStore type: lives next to the service, like ImportRepoDeps today. Tests
+    use an in-memory fake.
+  - importRepoAction: passes user.id and the Prisma store, and keeps its
+    existing guards. The returned state gains repoId and reused.
+  - UI: shows "Already imported" when reused is true. No other UI change.
+
+  4. Tests (TDD with /tdd-feature, separate red / green / refactor commits)
+
+  Layer: lib/services/import-repo.test.ts
+  How: Fake store. Covers: saves for the user, reuse skips GitHub, invalid URL
+    / 0 / 201 files make no write, 200 files saved, original order kept, the
+    same repo for two users gives two records
+  Needs a DB?: No
+  ────────────────────────────────────────
+  Layer: app/import/actions.test.ts
+  How: vi.mock('@/lib/db/repos') like the existing mocks. Checks that user.id
+    is passed through, a signed-out user never reaches the store, a DB error
+    becomes the generic message
+  Needs a DB?: No
+  ────────────────────────────────────────
+  Layer: lib/db/repos.test.ts
+  How: Real SQL on PGlite (in-process Postgres) through pglite-prisma-adapter,
+    applying the committed migration SQL. Covers the unique constraint, the
+    P2002 race path, cascade delete, getByIdForUser returning null for another
+    user
+  Needs a DB?: No (no service, no secrets)
+  ────────────────────────────────────────
+  Layer: E2E
+  How: The existing specs still pass: bad URLs fail at parse before any DB
+    call, and the page render doesn't touch the DB
+  Needs a DB?: No
+
+  - Coverage: lib/generated/** is excluded. ESLint and Prettier ignore it too.
+  - Fallback: pglite-prisma-adapter is a community package last published Jan
+    2026 (0.7.2, peer @prisma/client >= 7.1). If it doesn't work with 7.10, I'd
+    fall back to a GitHub Actions postgres service container with a throwaway
+    password, and skip repos.test.ts locally when TEST_DATABASE_URL isn't set.
+
+  5. CI and deploy
+
+  - CI: add "postinstall": "prisma generate" so npm ci generates the client in
+    every job. Add npx prisma validate to the quality job. No secrets and no DB
+    service needed (with PGlite).
+  - build: stays next build. A separate vercel-build script runs prisma migrate 
+    deploy && next build, so only Vercel needs DATABASE_URL (a server-only env
+    var, never NEXT_PUBLIC_*).
+  - Docs: add DATABASE_URL to the README setup notes.
+  - Out of scope: an E2E test for a successful import. It would need live GitHub
+    plus a DB, and none exists today.
+
+  Questions before I start
+
+  1. Re-import behavior: my recommendation returns the saved record and skips
+     GitHub. That's cheap and matches "reuses it", but files go stale. Should
+     re-import refresh the files instead?
+  2. Case sensitivity: GitHub names are case-insensitive, so Owner/Repo and
+     owner/repo would make two records. I'd lowercase owner and name for storage
+     and lookup in lib/db. The alternative is Postgres citext, which keeps the
+     display casing but is one more extension. OK to lowercase?
+  3. Hosted Postgres: which provider for Vercel (Neon, Supabase, Vercel
+     Postgres)? This only affects deploy setup, not the code.
+  4. PGlite for DB tests: OK, or do you prefer the CI Postgres service container
+     from the start?
+
+  Once you answer, I'll start on a red commit for the service rules.
+
+✻ Sautéed for 1m 29s · done 19:10
+
+❯ Answers to your 4 questions:                                                  
+  1. Reuse existing record and skip GitHub on re-import — yes.                  
+  2. Lowercase owner and name on storage and lookup so Owner/Repo and           
+  owner/repo match — yes.                                                       
+  3. Neon Postgres on Vercel (standard DATABASE_URL).                           
+  4. Start with PGlite for real SQL integration tests in lib/db/repos.test.ts   
+  (fall back to CI postgres service container only if pglite-prisma-adapter     
+  fails with Prisma 7).                                                         
+     Also make RepoFile include an optional content String? column now so PR    
+  #24 (knowledge map) can store downloaded file text without breaking existing  
+  rows.                                                                         
+                                                                                
+  First write this plan to docs/plans/save-imported-repo.md and stop so we can  
+  commit the plan before starting Step 1 (Red commit for the service tests).    
+
+⏺ Write(docs/plans/save-imported-repo.md)
+  ⎿  Wrote 127 lines to docs/plans/save-imported-repo.md
+       1 # Plan: Save an imported repo and reuse it (#10)
+       2 
+       3 PRD F2 and §5.1, the part that needs a database.
+       4 
+       5 ## Acceptance criteria (from #10)
+       6 
+       7 - [ ] Importing a public repo stores the kept files for the sign
+         ed in user
+       8 - [ ] Importing the same owner and repo again reuses the existin
+         g record
+     … +119 lines (ctrl+o to expand)
+
+⏺ I wrote the plan to docs/plans/save-imported-repo.md with all four of your
+  answers and the optional RepoFile.content String? column. I haven't committed
+  it or started Step 1.
+
+  One change from what I said earlier: owner and name are lowercased in the
+  service, not in lib/db. That way the "Owner/Repo then owner/repo reuses" rule
+  gets covered by the Step 1 service unit tests, and the store simply receives
+  values that are already lowercased. I'll move it back to lib/db if you prefer.
+
+  The other plan addition is that findForUser won't fetch content, so the large
+  file text stays out of the import page.
+
+  When you're ready, commit the plan on feat/save-imported-repo with something
+  like docs: add plan for saving imported repos (#10), or tell me to make the
+  commit. Then I'll start Step 1 with /tdd-feature, beginning with the failing
+  service tests.
+
+✻ Churned for 34s · done 19:12
+
+!  git add docs/plans/save-imported-repo.md && git commit -m "docs: add plan    
+  for saving imported repos (#10)"                                              
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/save-imported-repo 40d5dda] docs: add plan for saving imported r
+     … +3 lines (ctrl+o to expand)
+
+⏺ The plan is committed as 40d5dda on feat/save-imported-repo.
+
+  The commit printed a warning: gitleaks isn't installed on your machine, so the
+  local secrets check was skipped. CI still scans for secrets, but brew install
+  gitleaks turns the pre-commit check back on.
+
+  Next is Step 1 with /tdd-feature: I'll write the failing service tests in
+  lib/services/import-repo.test.ts using an in-memory fake store. Should I
+  start, and should I make the red commit myself or leave it for you?
+
+✻ Cooked for 5s · done 19:15
+
+❯ Plan committed. Start Step 1 (Red): write the failing service tests in        
+  lib/services/import-repo.test.ts (and any needed repo-store interface/stub    
+  types so TypeScript compiles cleanly), run npm test to verify it fails for    
+  the right reason, then stop so we can make the Red commit.                    
+
+⏺ Skill(tdd-feature)
+  ⎿  Loaded skill
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ I'll keep the existing importRepo (fetch and filter) untouched so
+  app/import/actions.ts still compiles. I'll add the new per-user entry point
+  beside it as a stub that throws.
+
+⏺ Update(lib/services/import-repo.ts)
+  ⎿  Added 23 lines
+       8  export type ImportRepoResult =
+       9    { ok: true; owner: string; repo: string; files: RepoFile[] }
+          | { ok: false; error: string }
+      10 
+      11 +/** A repo saved for one user. `owner` and `name` are lowercase
+         +d. */                                                          
+      12 +export type SavedRepo = { id: string; owner: string; name: stri
+         +ng; files: RepoFile[] }                                        
+      13 +                                                               
+      14 +/** Persistence for imported repos. Callers pass `owner` and `n
+         +ame` already lowercased. */                                    
+      15 +export type RepoStore = {                                      
+      16 +  findForUser: (userId: string, owner: string, name: string) =>
+         + Promise<SavedRepo | null>                                     
+      17 +  create: (userId: string, owner: string, name: string, files: 
+         +RepoFile[]) => Promise<SavedRepo>                              
+      18 +}                                                              
+      19 +                                                               
+      20 +export type ImportRepoForUserDeps = ImportRepoDeps & { repos: R
+         +epoStore }                                                     
+      21 +                                                               
+      22 +export type ImportRepoForUserResult =                          
+      23 +  { ok: true; reused: boolean; repo: SavedRepo } | { ok: false;
+         + error: string }                                               
+      24 +                                                               
+      25 +/** Imports a repo for one user, or reuses the one they already
+         + saved (#10). */                                               
+      26 +export async function importRepoForUser(                       
+      27 +  _userId: string,                                             
+      28 +  _url: string,                                                
+      29 +  _deps: ImportRepoForUserDeps,                                
+      30 +): Promise<ImportRepoForUserResult> {                          
+      31 +  throw new Error('not implemented')                           
+      32 +}                                                              
+      33 +                                                               
+      34  export async function importRepo(url: string, deps: ImportRepoD
+          eps): Promise<ImportRepoResult> {
+      35    const parsed = parseGitHubUrl(url)
+      36    if (!parsed.ok) return { ok: false, error: parsed.error }
+
+⏺ Now the tests, added as a new describe block:
+
+⏺ Update(lib/services/import-repo.test.ts)
+  ⎿  Added 28 lines, removed 1 line
+       2  import { describe, expect, it, vi } from 'vitest'
+       3  import type { FetchRepoTreeResult } from '@/lib/github/fetch-re
+          po-tree'
+       4  import type { RepoFile } from '@/lib/rules/repo-import'
+       5 -import { importRepo, type ImportRepoDeps } from './import-repo'
+       5 +import {                                                       
+       6 +  importRepo,                                                  
+       7 +  importRepoForUser,                                           
+       8 +  type ImportRepoDeps,                                         
+       9 +  type RepoStore,                                              
+      10 +  type SavedRepo,                                              
+      11 +} from './import-repo'                                         
+      12 
+      13  function fakeDeps(result: FetchRepoTreeResult) {
+      14    const fetchRepoTree = vi.fn<ImportRepoDeps['fetchRepoTree']>(
+          ).mockResolvedValue(result)
+      15    return { fetchRepoTree }
+      16  }
+      17 
+      18 +/** In memory RepoStore keyed exactly on (userId, owner, name),
+         + like the unique index. */                                     
+      19 +function fakeStore(seed: Array<{ userId: string; repo: SavedRep
+         +o }> = []) {                                                   
+      20 +  const rows = new Map<string, SavedRepo>()                    
+      21 +  const key = (userId: string, owner: string, name: string) => 
+         +`${userId}\n${owner}\n${name}`                                 
+      22 +  for (const { userId, repo } of seed) rows.set(key(userId, rep
+         +o.owner, repo.name), repo)                                     
+      23 +                                                               
+      24 +  const findForUser = vi.fn<RepoStore['findForUser']>(         
+      25 +    async (userId, owner, name) => rows.get(key(userId, owner, 
+         +name)) ?? null,                                                
+      26 +  )                                                            
+      27 +  const create = vi.fn<RepoStore['create']>(async (userId, owne
+         +r, name, keptFiles) => {                                       
+      28 +    const repo = { id: `repo-${rows.size + 1}`, owner, name, fi
+         +les: keptFiles }                                               
+      29 +    rows.set(key(userId, owner, name), repo)                   
+      30 +    return repo                                                
+      31 +  })                                                           
+      32 +  return { findForUser, create }                               
+      33 +}                                                              
+      34 +                                                               
+      35 +function fakeDepsWithStore(result: FetchRepoTreeResult, repos =
+         + fakeStore()) {                                                
+      36 +  return { ...fakeDeps(result), repos }                        
+      37 +}                                                              
+      38 +                                                               
+      39  function files(count: number): RepoFile[] {
+      40    return Array.from({ length: count }, (_, i) => ({ path: `src/
+          file-${i}.ts`, size: 10 }))
+      41  }
+
+⏺ Update(lib/services/import-repo.test.ts)
+  ⎿  Added 154 lines
+      124      })
+      125    })
+      126  })
+      127 +                                                              
+      128 +describe('importRepoForUser', () => {                         
+      129 +  const url = 'https://github.com/owner/repo'                 
+      130 +                                                              
+      131 +  describe('first import', () => {                            
+      132 +    it('saves the kept files for the signed in user in their o
+          +riginal order', async () => {                                 
+      133 +      const deps = fakeDepsWithStore({                        
+      134 +        ok: true,                                             
+      135 +        files: [                                              
+      136 +          { path: 'src/b.ts', size: 10 },                     
+      137 +          { path: 'yarn.lock', size: 10 },                    
+      138 +          { path: 'src/a.ts', size: 20 },                     
+      139 +        ],                                                    
+      140 +      })                                                      
+      141 +                                                              
+      142 +      const result = await importRepoForUser('user-1', url, de
+          +ps)                                                           
+      143 +                                                              
+      144 +      const kept = [                                          
+      145 +        { path: 'src/b.ts', size: 10 },                       
+      146 +        { path: 'src/a.ts', size: 20 },                       
+      147 +      ]                                                       
+      148 +      expect(deps.repos.create).toHaveBeenCalledOnce()        
+      149 +      expect(deps.repos.create).toHaveBeenCalledWith('user-1',
+          + 'owner', 'repo', kept)                                       
+      150 +      expect(result).toEqual({                                
+      151 +        ok: true,                                             
+      152 +        reused: false,                                        
+      153 +        repo: { id: 'repo-1', owner: 'owner', name: 'repo', fi
+          +les: kept },                                                  
+      154 +      })                                                      
+      155 +    })                                                        
+      156 +                                                              
+      157 +    it('looks up an existing repo for this user before calling
+          + GitHub', async () => {                                       
+      158 +      const deps = fakeDepsWithStore({ ok: true, files: files(
+          +1) })                                                         
+      159 +                                                              
+      160 +      await importRepoForUser('user-1', url, deps)            
+      161 +                                                              
+      162 +      expect(deps.repos.findForUser).toHaveBeenCalledWith('use
+          +r-1', 'owner', 'repo')                                        
+      163 +      expect(deps.repos.findForUser.mock.invocationCallOrder[0
+          +]).toBeLessThan(                                              
+      164 +        deps.fetchRepoTree.mock.invocationCallOrder[0],       
+      165 +      )                                                       
+      166 +    })                                                        
+      167 +                                                              
+      168 +    it('accepts and saves exactly 200 kept files', async () =>
+          + {                                                            
+      169 +      const deps = fakeDepsWithStore({ ok: true, files: files(
+          +200) })                                                       
+      170 +                                                              
+      171 +      const result = await importRepoForUser('user-1', url, de
+          +ps)                                                           
+      172 +                                                              
+      173 +      expect(result.ok).toBe(true)                            
+      174 +      if (result.ok) expect(result.repo.files).toHaveLength(20
+          +0)                                                            
+      175 +      expect(deps.repos.create).toHaveBeenCalledOnce()        
+      176 +    })                                                        
+      177 +  })                                                          
+      178 +                                                              
+      179 +  describe('reuse', () => {                                   
+      180 +    it('returns the saved repo without calling GitHub or savin
+          +g again', async () => {                                       
+      181 +      const saved: SavedRepo = {                              
+      182 +        id: 'repo-42',                                        
+      183 +        owner: 'owner',                                       
+      184 +        name: 'repo',                                         
+      185 +        files: [{ path: 'src/index.ts', size: 5 }],           
+      186 +      }                                                       
+      187 +      const deps = fakeDepsWithStore(                         
+      188 +        { ok: true, files: files(3) },                        
+      189 +        fakeStore([{ userId: 'user-1', repo: saved }]),       
+      190 +      )                                                       
+      191 +                                                              
+      192 +      const result = await importRepoForUser('user-1', url, de
+          +ps)                                                           
+      193 +                                                              
+      194 +      expect(result).toEqual({ ok: true, reused: true, repo: s
+          +aved })                                                       
+      195 +      expect(deps.fetchRepoTree).not.toHaveBeenCalled()       
+      196 +      expect(deps.repos.create).not.toHaveBeenCalled()        
+      197 +    })                                                        
+      198 +                                                              
+      199 +    it('reuses the record when the same repo is imported twice
+          +', async () => {                                              
+      200 +      const deps = fakeDepsWithStore({ ok: true, files: files(
+          +2) })                                                         
+      201 +                                                              
+      202 +      const first = await importRepoForUser('user-1', url, dep
+          +s)                                                            
+      203 +      const second = await importRepoForUser('user-1', `${url}
+          +.git`, deps)                                                  
+      204 +                                                              
+      205 +      expect(second).toEqual({ ok: true, reused: true, repo: f
+          +irst.ok && first.repo })                                      
+      206 +      expect(deps.fetchRepoTree).toHaveBeenCalledOnce()       
+      207 +      expect(deps.repos.create).toHaveBeenCalledOnce()        
+      208 +    })                                                        
+      209 +                                                              
+      210 +    it('treats owner and name case insensitively and stores th
+          +em lowercased', async () => {                                 
+      211 +      const deps = fakeDepsWithStore({ ok: true, files: files(
+          +1) })                                                         
+      212 +                                                              
+      213 +      const first = await importRepoForUser('user-1', 'https:/
+          +/github.com/Owner/Repo', deps)                                
+      214 +      const second = await importRepoForUser('user-1', 'https:
+          +//github.com/owner/repo', deps)                               
+      215 +                                                              
+      216 +      expect(deps.repos.create).toHaveBeenCalledWith('user-1',
+          + 'owner', 'repo', files(1))                                   
+      217 +      expect(first).toMatchObject({ ok: true, reused: false, r
+          +epo: { owner: 'owner', name: 'repo' } })                      
+      218 +      expect(second).toMatchObject({ ok: true, reused: true })
+      219 +      expect(deps.repos.create).toHaveBeenCalledOnce()        
+      220 +    })                                                        
+      221 +                                                              
+      222 +    it('keeps a separate record per user for the same repo', a
+          +sync () => {                                                  
+      223 +      const deps = fakeDepsWithStore({ ok: true, files: files(
+          +1) })                                                         
+      224 +                                                              
+      225 +      const mine = await importRepoForUser('user-1', url, deps
+          +)                                                             
+      226 +      const theirs = await importRepoForUser('user-2', url, de
+          +ps)                                                           
+      227 +                                                              
+      228 +      expect(theirs).toMatchObject({ ok: true, reused: false }
+          +)                                                             
+      229 +      expect(theirs.ok && theirs.repo.id).not.toBe(mine.ok && 
+          +mine.repo.id)                                                 
+      230 +      expect(deps.repos.findForUser).toHaveBeenLastCalledWith(
+          +'user-2', 'owner', 'repo')                                    
+      231 +      expect(deps.repos.create).toHaveBeenLastCalledWith('user
+          +-2', 'owner', 'repo', files(1))                               
+      232 +    })                                                        
+      233 +  })                                                          
+      234 +                                                              
+      235 +  describe('rejections create no record', () => {             
+      236 +    it('an invalid URL returns the rule error without touching
+          + the store or GitHub', async () => {                          
+      237 +      const deps = fakeDepsWithStore({ ok: true, files: files(
+          +1) })                                                         
+      238 +                                                              
+      239 +      const result = await importRepoForUser('user-1', 'http:/
+          +/github.com/owner/repo', deps)                                
+      240 +                                                              
+      241 +      expect(result).toEqual({                                
+      242 +        ok: false,                                            
+      243 +        error: 'Expected a URL like https://github.com/{owner}
+          +/{repo}',                                                     
+      244 +      })                                                      
+      245 +      expect(deps.repos.findForUser).not.toHaveBeenCalled()   
+      246 +      expect(deps.repos.create).not.toHaveBeenCalled()        
+      247 +      expect(deps.fetchRepoTree).not.toHaveBeenCalled()       
+      248 +    })                                                        
+      249 +                                                              
+      250 +    it('a repo with no kept files returns the §5.1 explanation
+          +', async () => {                                              
+      251 +      const deps = fakeDepsWithStore({ ok: true, files: [{ pat
+          +h: 'yarn.lock', size: 10 }] })                                
+      252 +                                                              
+      253 +      const result = await importRepoForUser('user-1', url, de
+          +ps)                                                           
+      254 +                                                              
+      255 +      expect(result).toEqual({ ok: false, error: 'No supported
+          + source files found.' })                                      
+      256 +      expect(deps.repos.create).not.toHaveBeenCalled()        
+      257 +    })                                                        
+      258 +                                                              
+      259 +    it('a repo with more than 200 kept files returns the count
+          + and the limit', async () => {                                
+      260 +      const deps = fakeDepsWithStore({ ok: true, files: files(
+          +201) })                                                       
+      261 +                                                              
+      262 +      const result = await importRepoForUser('user-1', url, de
+          +ps)                                                           
+      263 +                                                              
+      264 +      expect(result).toEqual({                                
+      265 +        ok: false,                                            
+      266 +        error: 'This repo has 201 files after filtering; the l
+          +imit is 200.',                                                
+      267 +      })                                                      
+      268 +      expect(deps.repos.create).not.toHaveBeenCalled()        
+      269 +    })                                                        
+      270 +                                                              
+      271 +    it('a GitHub error passes through', async () => {         
+      272 +      const deps = fakeDepsWithStore({ ok: false, error: 'GitH
+          +ub rate limit reached.' })                                    
+      273 +                                                              
+      274 +      const result = await importRepoForUser('user-1', url, de
+          +ps)                                                           
+      275 +                                                              
+      276 +      expect(result).toEqual({ ok: false, error: 'GitHub rate 
+          +limit reached.' })                                            
+      277 +      expect(deps.repos.create).not.toHaveBeenCalled()        
+      278 +    })                                                        
+      279 +  })                                                          
+      280 +})                                                            
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ The Red step is ready to commit, and nothing is committed yet. npm test shows
+  11 failed and 123 passed. All 11 failures are the new importRepoForUser tests,
+  and each one fails with Error: not implemented from the stub. Every other
+  test still passes, and npm run typecheck is clean.
+
+  One change from the plan: the plan said to change importRepo to take (userId, 
+  url, deps). Doing that now would break app/import/actions.ts, which has no
+  repo store to pass until Step 6. So I added a separate
+  importRepoForUser(userId, url, deps) in lib/services/import-repo.ts and left
+  importRepo and its tests unchanged. In Refactor or Step 8 we can fold
+  importRepo into it, or rename. The same file now has these types:
+  - SavedRepo: { id, owner, name, files }, with owner and name lowercased.
+  - RepoStore: findForUser and create.
+  - ImportRepoForUserDeps and ImportRepoForUserResult.
+
+  New tests (lib/services/import-repo.test.ts, using an in-memory store keyed
+  exactly on (userId, owner, name) like the unique index):
+  - First import:
+    - Saves the kept files for the user in their original order and returns
+      reused: false.
+    - Looks up the saved repo before calling GitHub.
+    - Saves exactly 200 files.
+  - Reuse:
+    - A saved repo comes back with reused: true, with no GitHub call and no
+      second save.
+    - Importing twice (the second time with .git) fetches and saves only once.
+    - Owner/Repo then owner/repo reuses the record, which is stored lowercased.
+    - Two users importing the same repo get two separate records.
+  - Rejections that save nothing:
+    - An invalid URL returns the exact rule error and touches neither the store
+      nor GitHub.
+    - No kept files returns the exact §5.1 message.
+    - 201 files returns the exact count and limit message.
+    - A GitHub error passes through.
+
+  Lint: ESLint gives 3 warnings, no errors, for the stub's unused parameters
+  (_userId, _url, _deps). They go away in Green. The test-on-stop hook will also
+  report the failing tests, which is expected for Red.
+
+  Suggested commit:
+
+  git add lib/services/import-repo.ts lib/services/import-repo.test.ts
+  git commit -m "test: add failing tests for saving and reusing imported repos 
+  per user (#10)"
+
+⏺ Ran 1 stop hook (ctrl+o to expand)
+  ⎿  Stop hook reported a problem
+     [node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-on-stop.mjs"]: Unit tests fail. Fix them before finishing:
+      FAIL  lib/services/import-repo.test.ts > importRepoForUser > rejections create no record > a repo with no kept files returns the §5.1 explanation
+     Error: not implemented
+      ❯ importRepoForUser lib/services/import-repo.ts:31:9
+          29|   _deps: ImportRepoForUserDeps,
+          30| ): Promise<ImportRepoForUserResult> {
+          31|   throw new Error('not implemented')
+            |         ^
+          32| }
+          33|
+      ❯ lib/services/import-repo.test.ts:257:28
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+      FAIL  lib/services/import-repo.test.ts > importRepoForUser > rejections create no record > a repo with more than 200 kept files returns the count and the limit
+     Error: not implemented
+      ❯ importRepoForUser lib/services/import-repo.ts:31:9
+          29|   _deps: ImportRepoForUserDeps,
+          30| ): Promise<ImportRepoForUserResult> {
+          31|   throw new Error('not implemented')
+            |         ^
+          32| }
+          33|
+      ❯ lib/services/import-repo.test.ts:266:28
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+      FAIL  lib/services/import-repo.test.ts > importRepoForUser > rejections create no record > a GitHub error passes through
+     Error: not implemented
+      ❯ importRepoForUser lib/services/import-repo.ts:31:9
+          29|   _deps: ImportRepoForUserDeps,
+          30| ): Promise<ImportRepoForUserResult> {
+          31|   throw new Error('not implemented')
+            |         ^
+          32| }
+          33|
+      ❯ lib/services/import-repo.test.ts:278:28
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+⏺ The test-on-stop hook reports the 11 new tests as failing, and that is what
+  Red should look like: each one fails with Error: not implemented from the
+  stub. I haven't touched them, because you asked me to stop here so you can
+  make the Red commit first. Making them pass now would fold Green into the same
+  commit.
+
+  Once you've committed test: add failing tests for saving and reusing imported 
+  repos per user (#10), tell me to go ahead and I'll do Step 2 (Green). That
+  makes the tests pass and clears the hook.
+✻ Churned for 1m 18s · done 19:17
+
+!  git add lib/ && git commit -m "test: add failing tests for saving and        
+  reusing imported repos per user (#10)"                                        
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/save-imported-repo 88a7f7c] test: add failing tests for saving a
+     … +2 lines (ctrl+o to expand)
+
+⏺ The Red commit is in as 88a7f7c, with 2 files changed.
+
+  Step 2 (Green) would replace the stub with the smallest version of
+  importRepoForUser that makes the 11 tests pass:
+  1. Parse the URL.
+  2. Lowercase the owner and name.
+  3. Look up the user's saved repo with findForUser, and return it as reused if
+     found.
+  4. Otherwise fetch from GitHub, filter, and save with create.
+
+  Then I'd run npm test, lint and typecheck and stop so you can commit feat: 
+  .... Should I go ahead?
+
+✻ Brewed for 3s · done 19:18
+
+❯ Red commit is done. Proceed to Step 2 (Green for the service): implement      
+  importRepoForUser in lib/services/import-repo.ts without modifying the tests, 
+  run npm test, npm run lint, and npm run typecheck, then stop so we can make   
+  the Green commit before setting up Prisma and lib/db/.                        
+
+⏺ Update(lib/services/import-repo.ts)
+  ⎿  Added 21 lines, removed 4 lines
+      24 
+      25  /** Imports a repo for one user, or reuses the one they already
+           saved (#10). */
+      26  export async function importRepoForUser(
+      27 -  _userId: string,                                             
+      28 -  _url: string,                                                
+      29 -  _deps: ImportRepoForUserDeps,                                
+      27 +  userId: string,                                              
+      28 +  url: string,                                                 
+      29 +  deps: ImportRepoForUserDeps,                                 
+      30  ): Promise<ImportRepoForUserResult> {
+      31 -  throw new Error('not implemented')                           
+      31 +  const parsed = parseGitHubUrl(url)                           
+      32 +  if (!parsed.ok) return { ok: false, error: parsed.error }    
+      33 +                                                               
+      34 +  // GitHub owner and repo names are case insensitive, so the s
+         +aved key is lowercased.                                        
+      35 +  const owner = parsed.owner.toLowerCase()                     
+      36 +  const name = parsed.repo.toLowerCase()                       
+      37 +                                                               
+      38 +  const existing = await deps.repos.findForUser(userId, owner, 
+         +name)                                                          
+      39 +  if (existing) return { ok: true, reused: true, repo: existing
+         + }                                                             
+      40 +                                                               
+      41 +  const tree = await deps.fetchRepoTree(owner, name)           
+      42 +  if (!tree.ok) return { ok: false, error: tree.error }        
+      43 +                                                               
+      44 +  const filtered = filterRepoFiles(tree.files)                 
+      45 +  if (!filtered.ok) return { ok: false, error: filtered.error }
+      46 +                                                               
+      47 +  const repo = await deps.repos.create(userId, owner, name, fil
+         +tered.files)                                                   
+      48 +  return { ok: true, reused: false, repo }                     
+      49  }
+      50 
+      51  export async function importRepo(url: string, deps: ImportRepoD
+          eps): Promise<ImportRepoResult> {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The Green step is ready to commit, and nothing is committed yet. All 134 tests
+  pass across 8 files, and lint and typecheck are clean (the 3 unused-parameter
+  warnings from the stub are gone). I didn't change any tests.
+
+  What importRepoForUser does now, in lib/services/import-repo.ts:
+  1. Parses the URL. If it's invalid, it returns the rule error without touching
+     the store or GitHub.
+  2. Lowercases owner and name.
+  3. Looks up the user's saved repo with findForUser. If one exists, it returns
+     that repo with reused: true and stops.
+  4. Otherwise it fetches the tree from GitHub using the lowercased names, which
+     is safe because GitHub names are case-insensitive.
+  5. Applies the §5.1 filter rules.
+  6. Saves with create and returns reused: false.
+
+  For Step 3 (Refactor): importRepo and importRepoForUser now repeat the same
+  parse, fetch and filter steps. I'd do one of two things:
+  - Have importRepoForUser reuse a shared fetch-and-filter helper.
+  - Or remove importRepo once the action switches over in Step 8.
+
+  You could also skip Refactor for now and go straight to Prisma in Step 4.
+
+  Suggested commit:
+
+  git add lib/services/import-repo.ts
+  git commit -m "feat: save imported repos per user and reuse them on re-import 
+  (#10)"
+
+✻ Worked for 17s · done 19:18
+
+!  git add lib/services/import-repo.ts && git commit -m "feat: save imported    
+  repos per user and reuse them on re-import (#10)"                             
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/save-imported-repo a14f257] feat: save imported repos per user a
+     … +2 lines (ctrl+o to expand)
+
+⏺ The Green commit is in as a14f257, so Red and Green for the service are both
+  done.
+
+  Next is either Step 3 (refactor the repeated parse, fetch and filter code) or
+  Step 4, setting up Prisma and lib/db/. Step 4 means:
+  - Pinning Prisma 7.10.1 and adding the PGlite packages.
+  - Adding the schema with the optional content column, prisma.config.ts and the
+    first migration.
+  - Adding a postinstall hook that runs prisma generate.
+  - Making ESLint, Prettier, coverage and git ignore the generated client.
+
+  My recommendation is to skip the refactor for now. The repetition goes away in
+  Step 8, when the import action switches to importRepoForUser and importRepo
+  can be removed.
+
+  Which step should I start?
+
+✻ Sautéed for 3s · done 19:19
+
+!  git fetch origin && git merge --no-edit origin/main && npm ci                
+  ⎿  From https://github.com/Eileenyuan1/OwnYourCode
+        618cd1a..e2cbaf7  main       -> origin/main
+     Merge made by the 'ort' strategy.
+     … +60 lines (ctrl+o to expand)
+
+⏺ The merge touches files this plan depends on, so I'll check them before going
+  further.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ I checked the merge from origin/main. Nothing breaks, and two things change
+  for the rest of the plan.
+
+  Status after the merge: 222 tests pass across 14 files, and typecheck and lint
+  are clean.
+
+  What changes for us:
+  - server-only is already installed (0.0.1), and vitest.config.mts now points
+    it at an empty module so tests can import server code. Step 4 no longer
+    needs to add it.
+  - The knowledge map work uses RepoSnapshot = ReadonlyMap<path, content>,
+    defined in lib/ai/repo-tools.ts. There is also a new
+    lib/github/fetch-file-contents.ts. The planned RepoFile.content column fits
+    this: a later helper can build a RepoSnapshot from a saved repo. I'll keep
+    that helper out of #10 unless you want it.
+  - The tdd-feature skill is now v2:
+    - I may make the TDD commits myself if you say so. Until then I'll keep
+      stopping for you to commit.
+    - When a decision is mine rather than the team's, I'm supposed to mark it in
+      the test name with "(team decision)". The decisions in our current tests
+      were all yours, so no names change.
+
+  The rest of the merge (the new home page, lib/ai/claude.ts, the citation and
+  knowledge-map rules) doesn't touch the import or database code.
+
+  The next decision is the same as before: skip Step 3 and start Step 4, setting
+  up Prisma and lib/db/ (my recommendation), or do the refactor first. Also, do
+  you want me to make the commits from here on?
+
+✻ Churned for 24s · done 19:20
+
+❯ Main now has #19, #22, #23, and #24 merged in. First extract the shared       
+  fetch-and-filter helper in lib/services/import-repo.ts (Step 3 Refactor) and  
+  stop for a refactor commit, or if trivial tell me the commit command, and     
+  then proceed to Step 4: set up Prisma + PGlite, write prisma/schema.prisma    
+  and the initial migration SQL, and write the failing DB integration tests in  
+  lib/db/repos.test.ts first (Red) before implementing lib/db/repos.ts.         
+
+⏺ Starting with the Step 3 refactor.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Update(lib/services/import-repo.ts)
+  ⎿  Added 17 lines, removed 11 lines
+      38    const existing = await deps.repos.findForUser(userId, owner,
+          name)
+      39    if (existing) return { ok: true, reused: true, repo: existing
+           }
+      40 
+      41 -  const tree = await deps.fetchRepoTree(owner, name)           
+      42 -  if (!tree.ok) return { ok: false, error: tree.error }        
+      41 +  const kept = await fetchKeptFiles(owner, name, deps)         
+      42 +  if (!kept.ok) return kept                                    
+      43 
+      44 -  const filtered = filterRepoFiles(tree.files)                 
+      45 -  if (!filtered.ok) return { ok: false, error: filtered.error }
+      46 -                                                               
+      47 -  const repo = await deps.repos.create(userId, owner, name, fil
+         -tered.files)                                                   
+      44 +  const repo = await deps.repos.create(userId, owner, name, kep
+         +t.files)                                                       
+      45    return { ok: true, reused: false, repo }
+      46  }
+      47 
+     ...
+      49    const parsed = parseGitHubUrl(url)
+      50    if (!parsed.ok) return { ok: false, error: parsed.error }
+      51 
+      55 -  const tree = await deps.fetchRepoTree(parsed.owner, parsed.re
+         -po)                                                            
+      56 -  if (!tree.ok) return { ok: false, error: tree.error }        
+      52 +  const kept = await fetchKeptFiles(parsed.owner, parsed.repo, 
+         +deps)                                                          
+      53 +  if (!kept.ok) return kept                                    
+      54 
+      58 -  const filtered = filterRepoFiles(tree.files)                 
+      59 -  if (!filtered.ok) return { ok: false, error: filtered.error }
+      55 +  return { ok: true, owner: parsed.owner, repo: parsed.repo, fi
+         +les: kept.files }                                              
+      56 +}                                                              
+      57 
+      61 -  return { ok: true, owner: parsed.owner, repo: parsed.repo, fi
+         -les: filtered.files }                                          
+      58 +/** Fetches the tree from GitHub and applies the §5.1 filter an
+         +d size rules. */                                               
+      59 +async function fetchKeptFiles(                                 
+      60 +  owner: string,                                               
+      61 +  repo: string,                                                
+      62 +  deps: ImportRepoDeps,                                        
+      63 +): Promise<FilterRepoFilesResult> {                            
+      64 +  const tree = await deps.fetchRepoTree(owner, repo)           
+      65 +  if (!tree.ok) return { ok: false, error: tree.error }        
+      66 +                                                               
+      67 +  return filterRepoFiles(tree.files)                           
+      68  }
+
+⏺ Update(lib/services/import-repo.ts)
+  ⎿  Added 6 lines, removed 1 line
+       1  import type { FetchRepoTreeResult } from '@/lib/github/fetch-re
+          po-tree'
+       2 -import { filterRepoFiles, parseGitHubUrl, type RepoFile } from 
+         -'@/lib/rules/repo-import'                                      
+       2 +import {                                                       
+       3 +  filterRepoFiles,                                             
+       4 +  parseGitHubUrl,                                              
+       5 +  type FilterRepoFilesResult,                                  
+       6 +  type RepoFile,                                               
+       7 +} from '@/lib/rules/repo-import'                               
+       8 
+       9  export type ImportRepoDeps = {
+      10    fetchRepoTree: (owner: string, repo: string) => Promise<Fetch
+          RepoTreeResult>
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The refactor to fetchKeptFiles is done, with all 222 tests, lint and typecheck
+  passing. I'm installing the pinned Prisma packages and PGlite for Step 4
+  next. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ npm audit flags 3 high-severity issues in the effect package pulled in by the
+  prisma CLI, which would fail CI's --audit-level=high check. I'm checking
+  whether a patched effect can be pinned. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ @prisma/config 7.10.1 pins effect to exactly 3.20.0. Version 3.22.6 is patched
+  and has the same major version, so an npm overrides entry fixes the audit
+  without leaving Prisma 7.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Update(package.json)  ⎿  Added 3 lines, removed 1 line
+      14      "test:watch": "vitest",
+      15      "test:coverage": "vitest run --coverage",
+      16      "test:e2e": "playwright test",
+      17 -    "prepare": "git config core.hooksPath .githooks || true"   
+      17 +    "prepare": "git config core.hooksPath .githooks || true",  
+      18 +    "postinstall": "prisma generate",                          
+      19 +    "vercel-build": "prisma migrate deploy && next build"      
+      20    },
+      21    "dependencies": {
+      22      "@anthropic-ai/sdk": "1.16.0",
+
+⏺ Update(package.json)
+  ⎿  Added 3 lines
+      50      "tailwindcss": "4.3.3",
+      51      "typescript": "^5",
+      52      "vitest": "^5.1.1"
+      53 +  },                                                           
+      54 +  "overrides": {                                               
+      55 +    "effect": "3.22.6"                                         
+      56    }
+      57  }
+
+⏺ Update(package.json)
+  ⎿  Added 1 line, removed 2 lines
+      15      "test:coverage": "vitest run --coverage",
+      16      "test:e2e": "playwright test",
+      17      "prepare": "git config core.hooksPath .githooks || true",
+      18 -    "postinstall": "prisma generate",                          
+      19 -    "vercel-build": "prisma migrate deploy && next build"      
+      18 +    "postinstall": "prisma generate"                           
+      19    },
+      20    "dependencies": {
+      21      "@anthropic-ai/sdk": "1.16.0",
+
+⏺ Now the schema and config. I'll check Prisma 7's config API in the installed
+  package first:
+
+  Listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+⏺ Write(prisma.config.ts)
+  ⎿  Wrote 10 lines to prisma.config.ts
+       1 import { defineConfig } from 'prisma/config'
+       2 
+       3 // Prisma requires a default export for its config file.
+       4 // Reads DATABASE_URL directly instead of env(), which throws wh
+         en it is unset,
+       5 // so `prisma generate` runs in CI and on install without a data
+         base.
+       6 export default defineConfig({
+       7   schema: 'prisma/schema.prisma',
+       8   migrations: { path: 'prisma/migrations' },
+     … +2 lines (ctrl+o to expand)
+
+⏺ Write(prisma/schema.prisma)
+  ⎿  Wrote 39 lines to prisma/schema.prisma
+       1 generator client {
+       2   provider = "prisma-client"
+       3   output   = "../lib/generated/prisma"
+       4 }
+       5 
+       6 datasource db {
+       7   provider = "postgresql"
+       8 }
+       9 
+      10 /// A public GitHub repo imported by one user (#10).
+     … +29 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Audit is clean and the schema is valid. Next: the migration lock file, and
+  making git, ESLint, Prettier and coverage ignore the generated client.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(eslint.config.mjs)
+  ⎿  Added 2 lines
+      19      'coverage/**',
+      20      'playwright-report/**',
+      21      'test-results/**',
+      22 +    // Prisma client, generated on install:                    
+      23 +    'lib/generated/**',                                        
+      24    ]),
+      25  ])
+      26 
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(vitest.config.mts)
+  ⎿  Added 2 lines, removed 1 line
+      22        provider: 'v8',
+      23        include: ['app/**/*.{ts,tsx}', 'lib/**/*.ts'],
+      24        // Pages and the layout only compose components; Playwrig
+          ht E2E covers them.
+      25 -      exclude: ['**/*.test.{ts,tsx}', 'app/**/page.tsx', 'app/l
+         -ayout.tsx'],                                                   
+      25 +      // The Prisma client in lib/generated is generated code. 
+      26 +      exclude: ['**/*.test.{ts,tsx}', 'app/**/page.tsx', 'app/l
+         +ayout.tsx', 'lib/generated/**'],                               
+      27        reporter: ['text', 'html', 'json-summary'],
+      28        // Project 3 requires at least 70% coverage.
+      29        thresholds: { lines: 70, functions: 70, branches: 70, sta
+          tements: 70 },
+
+⏺ Before writing the Red tests I'll check how pglite-prisma-adapter is used,
+  since the PGlite decision depends on it working with Prisma 7.10.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The adapter exports PrismaPGlite, which takes a PGlite instance. Now the Red
+  stub, with the store built from an injected client so tests can pass a
+  PGlite-backed one:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Write(lib/db/repos.ts)
+  ⎿  Wrote 16 lines to lib/db/repos.ts
+      1 import 'server-only'
+      2 import type { PrismaClient } from '@/lib/generated/prisma/client'
+      3 import type { RepoStore, SavedRepo } from '@/lib/services/import-
+        repo'
+      4 
+      5 /** The Prisma RepoStore, plus the A01 lookup that future repo ro
+        utes use. */
+      6 export type DbRepoStore = RepoStore & {
+      7   /** The repo if it belongs to this user, otherwise null, so ano
+        ther user's repo looks missing. */
+     … +9 lines (ctrl+o to expand)
+
+⏺ Write(lib/db/repos.test.ts)
+  ⎿  Wrote 153 lines to lib/db/repos.test.ts
+      1 // @vitest-environment node
+      2 import { readdirSync, readFileSync } from 'node:fs'
+      3 import { join } from 'node:path'
+      4 import { PGlite } from '@electric-sql/pglite'
+      5 import { PrismaPGlite } from 'pglite-prisma-adapter'
+      6 import { afterAll, beforeAll, beforeEach, describe, expect, it }
+        from 'vitest'
+      7 import { PrismaClient } from '@/lib/generated/prisma/client'
+      8 import type { RepoFile } from '@/lib/rules/repo-import'
+      9 import { createRepoStore, type DbRepoStore } from './repos'
+     … +144 lines (ctrl+o to expand)
+  ⎿  PostToolUse:Write hook reported a problem
+     [node "$CLAUDE_PROJECT_DIR/.claude/hooks/format-on-edit.mjs"]: ESLint 
+     errors in ~/ownyourcode-save-repo/lib/db/repos.test.ts:
+
+     ~/ownyourcode-save-repo/lib/db/repos.test.ts
+       94:35  error  Parsing error: ',' expected
+
+     ✖ 1 problem (1 error, 0 warnings)
+
+⏺ Apostrophe inside a single-quoted test name. Fixing:
+
+⏺ Update(lib/db/repos.test.ts)
+  ⎿  Added 1 line, removed 1 line
+      91        ])
+      92      })
+      93 
+      94 -    it('does not find another user's repo', async () => {      
+      94 +    it("does not find another user's repo", async () => {      
+      95        await store.create('user-1', 'owner', 'repo', keptFiles)
+      96 
+      97        expect(await store.findForUser('user-2', 'owner', 'repo')
+          ).toBeNull()
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All 11 tests fail with "not implemented," though the migrations applied
+  cleanly in PGlite. I'm running a temporary smoke test to check the adapter
+  handles nested createMany, ordered includes, and P2002. · summary
+
+  Did not run 1 call (ctrl+o to expand)
+  ⎿  $ cat > lib/db/zz-smoke.test.ts <<'EOF'
+     // @vitest-environment node…
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Skip the temporary smoke test — PGlite already applied the migration cleanly  
+  and all 11 DB tests in lib/db/repos.test.ts fail with "not implemented", so   
+  Red for Step 4 is ready! Make sure no temporary zz-smoke files exist, run git 
+  status to list the exact files for our DB Red commit, and stop so we can      
+  commit before you implement lib/db/repos.ts (Green).                          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Updated plan
+  ⎿  /plan to preview
+⏺ Approved Claude's plan
+  ⎿  Plan saved to: ~/.claude/plans/skip-the-temporary-smoke-fancy-sun-of-c457e9
+     9c-8f5c-452a-a6e3-e7f01e5d4944.md · /plan to edit
+     #10 Step 4: commit the Red phase, then Green for lib/db/repos.ts
+
+     Context
+
+     Issue #10 saves imported repos per user. The service (importRepoForUser) is
+     done. Step 4 set up Prisma 7.10.1 with PGlite and wrote 11 failing DB
+     integration tests in lib/db/repos.test.ts; all fail with not implemented.
+     No zz-smoke files exist (the smoke test was never written).
+
+     Working tree now (git status --short)
+
+      M .gitignore                 # ignore /lib/generated/
+      M .prettierignore            # ignore lib/generated
+      M eslint.config.mjs          # ignore lib/generated/**
+      M lib/services/import-repo.ts  # Step 3 refactor, NOT committed yet
+      M package-lock.json
+      M package.json               # Prisma 7.10.1, PGlite, postinstall, effect 
+     override
+      M vitest.config.mts          # coverage excludes lib/generated/**
+     ?? lib/db/                    # repos.ts (stub), repos.test.ts
+     ?? prisma.config.ts
+     ?? prisma/                    # schema.prisma, 
+     migrations/20261201000000_init, migration_lock.toml
+
+     Commits for the user to make, in order
+
+     git add lib/services/import-repo.ts
+     git commit -m "refactor: share the fetch and filter step between import 
+     functions (#10)"
+
+     git add package.json package-lock.json prisma.config.ts prisma/ .gitignore 
+     .prettierignore eslint.config.mjs vitest.config.mts
+     git commit -m "build: add Prisma 7 schema, initial migration, and PGlite 
+     for tests (#10)"
+
+     git add lib/db/
+     git commit -m "test: add failing DB integration tests for the repo store 
+     (#10)"
+
+     The build commit message should mention the effect override (3.22.6), which
+     keeps npm audit --audit-level=high green because @prisma/config 7.10.1
+     pins a vulnerable effect 3.20.0.
+
+     Green, after those commits (Step 6)
+
+     1. lib/db/repos.ts, createRepoStore(db):
+        - Shared select for a repo: id, owner, name, files: { orderBy: { 
+          position: 'asc' }, select: { path, size } } (never content).
+        - findForUser: db.repo.findUnique({ where: { userId_owner_name: { 
+          userId, owner, name } }, select }).
+        - create: db.repo.create({ data: { userId, owner, name, files: { 
+          createMany: { data: files.map((f, position) => ({ ...f, position })) }
+          } }, select }). On Prisma.PrismaClientKnownRequestError with code
+          P2002, return findForUser(...) (throw if still null). Other errors
+          rethrow.
+        - getByIdForUser: db.repo.findFirst({ where: { id: repoId, userId }, 
+          select }).
+        - Map the result to SavedRepo (drop nothing extra since select matches).
+     2. lib/db/client.ts: lazy getDb() with PrismaPg({ connectionString: 
+        process.env.DATABASE_URL }), cached on globalThis, import 'server-only';
+        throws a clear error only when called without DATABASE_URL. Export
+        getRepoStore() built from getDb() for the action in Step 8.
+     3. If pglite-prisma-adapter fails on Prisma 7.10 queries (first real
+        queries run here), stop and switch to the CI Postgres service container
+        fallback per the plan doc, after asking.
+
+     Verification
+
+     - npm test: all 11 DB tests and the existing 222 pass.
+     - npm run lint, npm run typecheck, npm run format:check.
+     - npm run test:coverage stays above 70% (client.ts may need a small unit
+       test for the missing DATABASE_URL error).
+     - Then stop for the feat: commit.
+
+⏺ No zz-smoke files exist; the smoke test was never written, so lib/db/ holds
+  only repos.ts (the stub) and repos.test.ts. The Step 3 refactor isn't
+  committed yet either, so there are three commits to make, in this order:
+
+  git add lib/services/import-repo.ts
+  git commit -m "refactor: share the fetch and filter step between import 
+  functions (#10)"
+
+  git add package.json package-lock.json prisma.config.ts prisma/ .gitignore 
+  .prettierignore eslint.config.mjs vitest.config.mts
+  git commit -m "build: add Prisma 7 schema, initial migration, and PGlite for 
+  tests (#10)" -m "Overrides effect to 3.22.6: @prisma/config 7.10.1 pins effect
+  3.20.0, which has a high-severity ReDoS advisory and would fail npm audit in 
+  CI."
+
+  git add lib/db/
+  git commit -m "test: add failing DB integration tests for the repo store 
+  (#10)"
+
+  What each commit contains:
+  - Refactor: lib/services/import-repo.ts, where both import functions now share
+    one fetch-and-filter helper.
+  - Build:
+    - package.json and package-lock.json: Prisma 7.10.1 pinned, PGlite and its
+      Prisma adapter for tests, a postinstall script that runs prisma generate,
+      and the effect override.
+    - prisma.config.ts.
+    - prisma/: the schema, the 20261201000000_init migration and
+      migration_lock.toml.
+    - The generated client in lib/generated/ is ignored by git, Prettier, ESLint
+      and coverage.
+  - Red: lib/db/repos.ts (the stub) and lib/db/repos.test.ts, with 11 tests that
+    all fail with not implemented.
+
+  What to know before committing:
+  - effect override: npm audit is clean now only because of it. Without it, CI's
+    npm audit --audit-level=high would fail.
+  - Adapter not yet proven: PGlite applied the migration cleanly, but no Prisma
+    query has gone through pglite-prisma-adapter yet, because the stub throws
+    first. Green is the first real check. If the adapter fails on Prisma 7.10,
+    I'll stop and ask before switching to the CI Postgres container.
+
+  After you commit, tell me to go ahead with Green. That means implementing
+  createRepoStore in lib/db/repos.ts and adding a lazy lib/db/client.ts, then
+  running tests, lint, typecheck and coverage before stopping for the feat:
+  commit.
+
+⏺ Ran 1 stop hook (ctrl+o to expand)
+  ⎿  Stop hook reported a problem
+     [node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-on-stop.mjs"]: Unit tests fail. Fix them before finishing:
+      FAIL  lib/db/repos.test.ts > createRepoStore > getByIdForUser (A01) > returns the repo to the user who saved it
+     Error: not implemented
+      ❯ Object.notImplemented lib/db/repos.ts:13:11
+          11| export function createRepoStore(_db: PrismaClient): DbRepoStore {
+          12|   const notImplemented = async (): Promise<never> => {
+          13|     throw new Error('not implemented')
+            |           ^
+          14|   }
+          15|   return { findForUser: notImplemented, create: notImplemented, getByI…
+      ❯ lib/db/repos.test.ts:133:35
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+      FAIL  lib/db/repos.test.ts > createRepoStore > getByIdForUser (A01) > returns null for another user's repo, the same as a missing one
+     Error: not implemented
+      ❯ Object.notImplemented lib/db/repos.ts:13:11
+          11| export function createRepoStore(_db: PrismaClient): DbRepoStore {
+          12|   const notImplemented = async (): Promise<never> => {
+          13|     throw new Error('not implemented')
+            |           ^
+          14|   }
+          15|   return { findForUser: notImplemented, create: notImplemented, getByI…
+      ❯ lib/db/repos.test.ts:139:35
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+      FAIL  lib/db/repos.test.ts > createRepoStore > deletes the files when their repo is deleted
+     Error: not implemented
+      ❯ Object.notImplemented lib/db/repos.ts:13:11
+          11| export function createRepoStore(_db: PrismaClient): DbRepoStore {
+          12|   const notImplemented = async (): Promise<never> => {
+          13|     throw new Error('not implemented')
+            |           ^
+          14|   }
+          15|   return { findForUser: notImplemented, create: notImplemented, getByI…
+      ❯ lib/db/repos.test.ts:147:33
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+⏺ The test-on-stop hook is reporting the 11 DB tests in lib/db/repos.test.ts as
+  failing. That's expected for Red: each one fails with not implemented from the
+  stub. You asked me to stop so you can commit before I implement Green, so
+  I've left them as they are.
+
+  Once the three commits are in (refactor, build, test), tell me to go ahead.
+  I'll implement createRepoStore in lib/db/repos.ts, which makes these tests
+  pass and clears the hook.
+
+✻ Brewed for 30s · done 19:24
+
+!  git add lib/services/import-repo.ts && git commit -m "refactor: share        
+  fetch-and-filter step in importRepo (#10)" && git status -s                   
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/save-imported-repo c943c13] refactor: share fetch-and-filter ste
+     … +11 lines (ctrl+o to expand)
+
+⏺ The refactor is committed as c943c13. Two commits are left before Green:
+
+  git add package.json package-lock.json prisma.config.ts prisma/ .gitignore 
+  .prettierignore eslint.config.mjs vitest.config.mts
+  git commit -m "build: add Prisma 7 schema, initial migration, and PGlite for 
+  tests (#10)" -m "Overrides effect to 3.22.6: @prisma/config 7.10.1 pins effect
+  3.20.0, which has a high-severity ReDoS advisory and would fail npm audit in 
+  CI."
+
+  git add lib/db/
+  git commit -m "test: add failing DB integration tests for the repo store 
+  (#10)"
+
+  The second git status -s should then come back empty. After that, tell me to
+  go ahead and I'll implement Green.
+
+⏺ Ran 1 stop hook (ctrl+o to expand)
+  ⎿  Stop hook reported a problem
+     [node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-on-stop.mjs"]: Unit tests fail. Fix them before finishing:
+      FAIL  lib/db/repos.test.ts > createRepoStore > getByIdForUser (A01) > returns the repo to the user who saved it
+     Error: not implemented
+      ❯ Object.notImplemented lib/db/repos.ts:13:11
+          11| export function createRepoStore(_db: PrismaClient): DbRepoStore {
+          12|   const notImplemented = async (): Promise<never> => {
+          13|     throw new Error('not implemented')
+            |           ^
+          14|   }
+          15|   return { findForUser: notImplemented, create: notImplemented, getByI…
+      ❯ lib/db/repos.test.ts:133:35
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+      FAIL  lib/db/repos.test.ts > createRepoStore > getByIdForUser (A01) > returns null for another user's repo, the same as a missing one
+     Error: not implemented
+      ❯ Object.notImplemented lib/db/repos.ts:13:11
+          11| export function createRepoStore(_db: PrismaClient): DbRepoStore {
+          12|   const notImplemented = async (): Promise<never> => {
+          13|     throw new Error('not implemented')
+            |           ^
+          14|   }
+          15|   return { findForUser: notImplemented, create: notImplemented, getByI…
+      ❯ lib/db/repos.test.ts:139:35
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+      FAIL  lib/db/repos.test.ts > createRepoStore > deletes the files when their repo is deleted
+     Error: not implemented
+      ❯ Object.notImplemented lib/db/repos.ts:13:11
+          11| export function createRepoStore(_db: PrismaClient): DbRepoStore {
+          12|   const notImplemented = async (): Promise<never> => {
+          13|     throw new Error('not implemented')
+            |           ^
+          14|   }
+          15|   return { findForUser: notImplemented, create: notImplemented, getByI…
+      ❯ lib/db/repos.test.ts:147:33
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+⏺ The test-on-stop hook is again reporting the 11 DB tests in
+  lib/db/repos.test.ts. They're still failing with not implemented, which is
+  expected until Green, so I've left them alone.
+
+  The build and test commits I listed above are still to do. Once they're in,
+  tell me to go ahead and I'll implement lib/db/repos.ts.
+
+✻ Churned for 6s · done 19:25
+
+!  git add . && git reset HEAD lib/db/repos.ts lib/db/repos.test.ts && git      
+  commit -m "chore: set up Prisma schema and Repo migration (#10)" && git add   
+  lib/db/repos.ts lib/db/repos.test.ts && git commit -m "test: add failing DB   
+  integration tests for RepoStore (#10)"                                        
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/save-imported-repo d7acfc6] chore: set up Prisma schema and Repo
+     … +14 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Both commits are in, and the working tree is clean:
+  - d7acfc6 (chore:) has the 10 setup files I expected. git add . picked up
+    nothing else; the generated client in lib/generated/ stayed out because git
+    ignores it.
+  - 7d670fe (test:) has lib/db/repos.ts (the stub) and lib/db/repos.test.ts.
+
+  The chore: commit doesn't say why package.json overrides effect to 3.22.6.
+  Before someone removes that override, they need to know that @prisma/config
+  7.10.1 pins a vulnerable effect 3.20.0, and without the override CI's npm 
+  audit fails. That reason could go in the PR description, or a reword of the
+  commit if you prefer.
+
+  Ready for Green when you say go. I'll implement createRepoStore in
+  lib/db/repos.ts and add a lazy lib/db/client.ts. That will also be the first
+  real Prisma query through the PGlite adapter. Then I'll run tests, lint,
+  typecheck and coverage, and stop for the feat: commit.
+
+✻ Cooked for 6s · done 19:27
+
+❯ Both the Prisma setup commit and the DB Red test commit are in. Proceed to    
+  implement createRepoStore in lib/db/repos.ts (Green) so all 11 PGlite DB      
+  tests pass without modifying the tests, run npm test, and stop so we can make 
+  the DB Green commit before wiring app/import/actions.ts and updating          
+  CI/README.                                                                    
+
+⏺ Write(lib/db/repos.ts)
+  ⎿  Added 49 lines, removed 5 lines
+      1  import 'server-only'
+      2 -import type { PrismaClient } from '@/lib/generated/prisma/client
+        -'                                                               
+      2 +import { Prisma, type PrismaClient } from '@/lib/generated/prism
+        +a/client'                                                       
+      3 +import type { RepoFile } from '@/lib/rules/repo-import'         
+      4  import type { RepoStore, SavedRepo } from '@/lib/services/import
+         -repo'
+      5 
+      6  /** The Prisma RepoStore, plus the A01 lookup that future repo r
+         outes use. */
+     ...
+       9    getByIdForUser: (userId: string, repoId: string) => Promise<S
+          avedRepo | null>
+      10  }
+      11 
+      11 -export function createRepoStore(_db: PrismaClient): DbRepoStore
+         - {                                                             
+      12 -  const notImplemented = async (): Promise<never> => {         
+      13 -    throw new Error('not implemented')                         
+      12 +// Never selects file content: it can be large and the import p
+         +age does not need it.                                          
+      13 +const savedRepoSelect = {                                      
+      14 +  id: true,                                                    
+      15 +  owner: true,                                                 
+      16 +  name: true,                                                  
+      17 +  files: { orderBy: { position: 'asc' }, select: { path: true, 
+         +size: true } },                                                
+      18 +} satisfies Prisma.RepoSelect                                  
+      19 +                                                               
+      20 +function isUniqueViolation(error: unknown): boolean {          
+      21 +  return error instanceof Prisma.PrismaClientKnownRequestError 
+         +&& error.code === 'P2002'                                      
+      22 +}                                                              
+      23 +                                                               
+      24 +export function createRepoStore(db: PrismaClient): DbRepoStore 
+         +{                                                              
+      25 +  async function findForUser(userId: string, owner: string, nam
+         +e: string) {                                                   
+      26 +    return db.repo.findUnique({                                
+      27 +      where: { userId_owner_name: { userId, owner, name } },   
+      28 +      select: savedRepoSelect,                                 
+      29 +    })                                                         
+      30    }
+      15 -  return { findForUser: notImplemented, create: notImplemented,
+         - getByIdForUser: notImplemented }                              
+      31 +                                                               
+      32 +  async function create(userId: string, owner: string, name: st
+         +ring, files: RepoFile[]) {                                     
+      33 +    try {                                                      
+      34 +      // One nested write, so the repo and its files are saved 
+         +together or not at all.                                        
+      35 +      return await db.repo.create({                            
+      36 +        data: {                                                
+      37 +          userId,                                              
+      38 +          owner,                                               
+      39 +          name,                                                
+      40 +          files: {                                             
+      41 +            createMany: { data: files.map(({ path, size }, posi
+         +tion) => ({ path, size, position })) },                        
+      42 +          },                                                   
+      43 +        },                                                     
+      44 +        select: savedRepoSelect,                               
+      45 +      })                                                       
+      46 +    } catch (error) {                                          
+      47 +      if (!isUniqueViolation(error)) throw error               
+      48 +      // Another request saved the same repo first (double subm
+         +it); reuse that record.                                        
+      49 +      const existing = await findForUser(userId, owner, name)  
+      50 +      if (!existing) throw error                               
+      51 +      return existing                                          
+      52 +    }                                                          
+      53 +  }                                                            
+      54 +                                                               
+      55 +  async function getByIdForUser(userId: string, repoId: string)
+         + {                                                             
+      56 +    return db.repo.findFirst({ where: { id: repoId, userId }, s
+         +elect: savedRepoSelect })                                      
+      57 +  }                                                            
+      58 +                                                               
+      59 +  return { findForUser, create, getByIdForUser }               
+      60  }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All 11 pass through the PGlite adapter on Prisma 7.10, so no fallback is
+  needed. Now the full checks:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ Green for the database layer works and is ready to commit; I haven't committed
+  anything. All 11 PGlite tests pass. These were the first real Prisma 7.10
+  queries through pglite-prisma-adapter, so we don't need the CI Postgres
+  fallback.
+
+  Checks: npm test passes all 233 tests across 15 files, and lint, typecheck and
+  format:check are clean. Coverage is 92.7% overall, well above the 70% gate.
+
+  How createRepoStore(db) in lib/db/repos.ts works:
+  - Shared query shape: all three lookups select id, owner, name and the files'
+    path and size, in position order. File content is never loaded.
+  - findForUser: looks the repo up by the unique (userId, owner, name) key.
+  - create: saves the repo and its files in one write, so they're stored
+    together or not at all. Each file's position is its index in the list. If
+    the same user saves the same repo twice at once, the second save hits
+    Prisma's unique-key error (P2002), and create returns the existing record
+    instead. Any other error is passed up unchanged.
+  - getByIdForUser: finds the repo only where both the id and the userId match,
+    so another user's repo comes back as null, the same as a missing one.
+
+  Coverage gap in repos.ts: the duplicate-save path is covered. The two branches
+  that pass other errors up (lines 49 and 52) aren't, because PGlite can't
+  easily produce a non-unique database error. I'd leave them untested.
+
+  Moved to the next step: lib/db/client.ts (the lazy getDb() that builds the
+  client from DATABASE_URL). Nothing uses it until the import action is wired
+  up, so it fits better in that step along with its own test.
+
+  Suggested commit:
+
+  git add lib/db/repos.ts
+  git commit -m "feat: save and look up repos per user with Prisma (#10)"
+
+✻ Cogitated for 37s · done 19:27
+
+!  git add lib/db/repos.ts && git commit -m "feat: save and look up repos per   
+  user with Prisma (#10)"                                                       
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/save-imported-repo 630fc03] feat: save and look up repos per use
+     … +2 lines (ctrl+o to expand)
+
+⏺ The DB Green commit is in as 630fc03.
+
+  Next is Steps 7 and 8, connecting the import action to the database:
+  - Red: tests in app/import/actions.test.ts with @/lib/db mocked. They cover
+    that the signed-in user's id reaches the store, that a signed-out user never
+    reaches it, that a database error becomes the generic "Could not save this
+    repo" message, and that a reused repo returns reused: true.
+  - Green:
+    - Add lib/db/client.ts: a lazy getDb() and a getRepoStore(), plus a test
+      that it fails clearly when DATABASE_URL is missing.
+    - Switch the action to importRepoForUser.
+    - Add repoId and reused to the import state, and show "Already imported" in
+      the form.
+    - Remove the old importRepo.
+
+  After that come the CI, vercel-build and README changes. Should I start the
+  Red tests for the action?
+
+✻ Cooked for 3s · done 19:28
+
+❯ DB Green committed. Now complete the final implementation steps from the      
+  plan:                                                                         
+  1. Add lazy getDb() in lib/db/client.ts (server-only, reads DATABASE_URL).    
+  2. Wire app/import/actions.ts (and import-state / import-form if displaying   
+  reused status) to importRepoForUser with getCurrentUser() and                 
+  createRepoStore(getDb()), plus tests in app/import/.                          
+  3. Update .github/workflows/ci.yml (prisma validate), package.json            
+  (vercel-build if not added yet), and README.md / CLAUDE.md docs for           
+  DATABASE_URL and Prisma.                                                      
+     Run lint, format:check, typecheck, test:coverage, and test:e2e, then stop  
+  so we can commit, run security-reviewer, export the session log, and open the 
+  PR against main.                                                              
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ I'll check how the generated client and PrismaPg are constructed, then write
+  the code.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Building the store eagerly would call getDb() before the URL is parsed, which
+  breaks the invalid-URL specs when E2E has no DATABASE_URL. I'm adding a
+  lazyRepoStore that connects only on first use instead. · summary
+
+⏺ Write(lib/db/client.ts)
+  ⎿  Wrote 18 lines to lib/db/client.ts
+       1 import 'server-only'
+       2 import { PrismaPg } from '@prisma/adapter-pg'
+       3 import { PrismaClient } from '@/lib/generated/prisma/client'
+       4 
+       5 // One client per server instance, kept on globalThis so dev hot
+          reload does not open new pools.
+       6 const cache = globalThis as typeof globalThis & { ownYourCodeDb?
+         : PrismaClient }
+       7 
+       8 /** The Prisma client, created on first use so builds and E2E ne
+     … +11 lines (ctrl+o to expand)
+⏺ Write(lib/db/client.test.ts)
+  ⎿  Wrote 33 lines to lib/db/client.test.ts
+       1 // @vitest-environment node
+       2 import { afterEach, beforeEach, describe, expect, it, vi } from
+         'vitest'
+       3 import { PrismaClient } from '@/lib/generated/prisma/client'
+       4 import { getDb } from './client'
+       5 
+       6 const cache = globalThis as typeof globalThis & { ownYourCodeDb?
+         : PrismaClient }
+       7 
+       8 describe('getDb', () => {
+     … +25 lines (ctrl+o to expand)
+
+⏺ Update(lib/db/repos.ts)
+  ⎿  Added 14 lines
+      60 
+      61    return { findForUser, create, getByIdForUser }
+      62  }
+      63 +                                                               
+      64 +/**                                                            
+      65 + * A store that asks for its client on first use, so a request 
+         +that fails                                                     
+      66 + * validation (a bad URL, a signed out user) never needs the da
+         +tabase.                                                        
+      67 + */                                                            
+      68 +export function lazyRepoStore(getClient: () => PrismaClient): D
+         +bRepoStore {                                                   
+      69 +  let store: DbRepoStore | undefined                           
+      70 +  const get = () => (store ??= createRepoStore(getClient()))   
+      71 +  return {                                                     
+      72 +    findForUser: (...args) => get().findForUser(...args),      
+      73 +    create: (...args) => get().create(...args),                
+      74 +    getByIdForUser: (...args) => get().getByIdForUser(...args),
+      75 +  }                                                            
+      76 +}                                                              
+
+⏺ Update(lib/db/repos.test.ts)
+  ⎿  Added 21 lines
+      151      expect(await db.repoFile.count()).toBe(0)
+      152    })
+      153  })
+      154 +                                                              
+      155 +describe('lazyRepoStore', () => {                             
+      156 +  it('does not ask for a client until a method is used', () =>
+          + {                                                            
+      157 +    const getClient = vi.fn(() => db)                         
+      158 +                                                              
+      159 +    lazyRepoStore(getClient)                                  
+      160 +                                                              
+      161 +    expect(getClient).not.toHaveBeenCalled()                  
+      162 +  })                                                          
+      163 +                                                              
+      164 +  it('asks once, then saves and reads through that client', as
+          +ync () => {                                                   
+      165 +    const getClient = vi.fn(() => db)                         
+      166 +    const lazy = lazyRepoStore(getClient)                     
+      167 +                                                              
+      168 +    const created = await lazy.create('user-1', 'owner', 'repo
+          +', keptFiles)                                                 
+      169 +                                                              
+      170 +    expect(await lazy.findForUser('user-1', 'owner', 'repo')).
+          +toEqual(created)                                              
+      171 +    expect(await lazy.getByIdForUser('user-1', created.id)).to
+          +Equal(created)                                                
+      172 +    expect(getClient).toHaveBeenCalledOnce()                  
+      173 +  })                                                          
+      174 +})                                                            
+
+⏺ Update(lib/db/repos.test.ts)
+  ⎿  Added 1 line, removed 1 line
+      3  import { join } from 'node:path'
+      4  import { PGlite } from '@electric-sql/pglite'
+      5  import { PrismaPGlite } from 'pglite-prisma-adapter'
+      6 -import { afterAll, beforeAll, beforeEach, describe, expect, it }
+        - from 'vitest'                                                  
+      6 +import { afterAll, beforeAll, beforeEach, describe, expect, it, 
+        +vi } from 'vitest'                                              
+      7  import { PrismaClient } from '@/lib/generated/prisma/client'
+      8  import type { RepoFile } from '@/lib/rules/repo-import'
+      9  import { createRepoStore, type DbRepoStore } from './repos'
+
+⏺ Update(lib/db/repos.test.ts)
+  ⎿  Added 1 line, removed 1 line
+       6  import { afterAll, beforeAll, beforeEach, describe, expect, it,
+           vi } from 'vitest'
+       7  import { PrismaClient } from '@/lib/generated/prisma/client'
+       8  import type { RepoFile } from '@/lib/rules/repo-import'
+       9 -import { createRepoStore, type DbRepoStore } from './repos'    
+       9 +import { createRepoStore, lazyRepoStore, type DbRepoStore } fro
+         +m './repos'                                                    
+      10 
+      11  // Real SQL on an in process Postgres, with the committed migra
+          tions applied in order.
+      12  const migrationsDir = join(process.cwd(), 'prisma', 'migrations
+          ')
+
+⏺ Now the import state, action and form:
+
+⏺ Update(app/import/import-state.ts)
+  ⎿  Added 9 lines, removed 1 line
+       4  export type ImportState =
+       5    | { status: 'idle' }
+       6    | { status: 'error'; error: string }
+       7 -  | { status: 'success'; owner: string; repo: string; files: Re
+         -poFile[] }                                                     
+       7 +  | {                                                          
+       8 +      status: 'success'                                        
+       9 +      repoId: string                                           
+      10 +      /** True when this user had already imported the repo and
+         + the saved record was reused. */                               
+      11 +      reused: boolean                                          
+      12 +      owner: string                                            
+      13 +      repo: string                                             
+      14 +      files: RepoFile[]                                        
+      15 +    }                                                          
+      16 
+      17  export const initialImportState: ImportState = { status: 'idle'
+           }
+
+⏺ Write(app/import/actions.ts)
+  ⎿  Added 23 lines, removed 7 lines
+       1  'use server'
+       2 
+       3  import { getCurrentUser } from '@/lib/auth/current-user'
+       4 +import { getDb } from '@/lib/db/client'                        
+       5 +import { lazyRepoStore } from '@/lib/db/repos'                 
+       6  import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
+       5 -import { importRepo } from '@/lib/services/import-repo'        
+       7 +import { importRepoForUser, type ImportRepoForUserResult } from
+         + '@/lib/services/import-repo'                                  
+       8  import type { ImportState } from './import-state'
+       9 
+      10  const MAX_URL_LENGTH = 500
+      11 +const SAVE_FAILED = 'Could not save this repo. Please try again
+         +.'                                                             
+      12 
+      13  export async function importRepoAction(
+      14    _prevState: ImportState,
+     ...
+      31    }
+      32 
+      33    const token = process.env.GITHUB_TOKEN || undefined
+      31 -  const result = await importRepo(url.trim(), {                
+      32 -    fetchRepoTree: (owner, repo) => fetchRepoTree(owner, repo, 
+         -{ token }),                                                    
+      33 -  })                                                           
+      34 +  let result: ImportRepoForUserResult                          
+      35 +  try {                                                        
+      36 +    // A01: the repo is saved and looked up only under the sign
+         +ed in user's id.                                               
+      37 +    result = await importRepoForUser(user.id, url.trim(), {    
+      38 +      fetchRepoTree: (owner, repo) => fetchRepoTree(owner, repo
+         +, { token }),                                                  
+      39 +      repos: lazyRepoStore(getDb),                             
+      40 +    })                                                         
+      41 +  } catch (error) {                                            
+      42 +    // A05 and A09: no stack trace to the user; log only the er
+         +ror type, never the                                            
+      43 +    // message, which can carry query details or the connection
+         + string.                                                       
+      44 +    console.error(`importRepoAction: save failed (${error insta
+         +nceof Error ? error.name : 'unknown'})`)                       
+      45 +    return { status: 'error', error: SAVE_FAILED }             
+      46 +  }                                                            
+      47    if (!result.ok) return { status: 'error', error: result.error
+           }
+      48 
+      49    // Return only what the page renders.
+      50 +  const { repo, reused } = result                              
+      51    return {
+      52      status: 'success',
+      39 -    owner: result.owner,                                       
+      40 -    repo: result.repo,                                         
+      41 -    files: result.files.map(({ path, size }) => ({ path, size }
+         -)),                                                            
+      53 +    repoId: repo.id,                                           
+      54 +    reused,                                                    
+      55 +    owner: repo.owner,                                         
+      56 +    repo: repo.name,                                           
+      57 +    files: repo.files.map(({ path, size }) => ({ path, size }))
+         +,                                                              
+      58    }
+      59  }
+
+⏺ Update(app/import/import-form.tsx)
+  ⎿  Added 5 lines
+      48                <p className="text-sm text-zinc-600 dark:text-zin
+          c-400">
+      49                  {state.files.length} {state.files.length === 1
+          ? 'file' : 'files'} kept
+      50                </p>
+      51 +              {state.reused && (                               
+      52 +                <p className="text-sm text-zinc-600 dark:text-z
+         +inc-400">                                                      
+      53 +                  Already imported. Showing your saved files.  
+      54 +                </p>                                           
+      55 +              )}                                               
+      56              </div>
+      57              <ul className="divide-y divide-zinc-200 rounded-md 
+          border border-zinc-200 font-mono text-sm dark:divide-zinc-800 d
+          ark:border-zinc-800">
+      58                {state.files.map((file) => (
+
+⏺ Now the action tests. The existing success expectation needs the two new
+  fields, repoId and reused. The other existing tests stay as they are.
+
+⏺ Update(app/import/actions.test.ts)
+  ⎿  Added 11 lines
+       1  // @vitest-environment node
+       2  import { afterEach, beforeEach, describe, expect, it, vi } from
+           'vitest'
+       3  import { getCurrentUser } from '@/lib/auth/current-user'
+       4 +import { getDb } from '@/lib/db/client'                        
+       5 +import { lazyRepoStore, type DbRepoStore } from '@/lib/db/repos
+         +'                                                              
+       6  import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
+       7  import { importRepoAction } from './actions'
+       8  import { initialImportState } from './import-state'
+       9 
+      10  vi.mock('@/lib/github/fetch-repo-tree', () => ({ fetchRepoTree:
+           vi.fn() }))
+      11  vi.mock('@/lib/auth/current-user', () => ({ getCurrentUser: vi.
+          fn() }))
+      12 +vi.mock('@/lib/db/client', () => ({ getDb: vi.fn() }))         
+      13 +vi.mock('@/lib/db/repos', () => ({ lazyRepoStore: vi.fn() }))  
+      14 
+      15  const fetchRepoTreeMock = vi.mocked(fetchRepoTree)
+      16  const getCurrentUserMock = vi.mocked(getCurrentUser)
+      17 +const lazyRepoStoreMock = vi.mocked(lazyRepoStore)             
+      18 
+      19 +const store = {                                                
+      20 +  findForUser: vi.fn<DbRepoStore['findForUser']>(),            
+      21 +  create: vi.fn<DbRepoStore['create']>(),                      
+      22 +  getByIdForUser: vi.fn<DbRepoStore['getByIdForUser']>(),      
+      23 +}                                                              
+      24 +                                                               
+      25  function formWith(url?: string | Blob): FormData {
+      26    const formData = new FormData()
+      27    if (url !== undefined) formData.set('url', url)
+
+⏺ Update(app/import/actions.test.ts)
+  ⎿  Added 10 lines
+      33      fetchRepoTreeMock.mockReset()
+      34      getCurrentUserMock.mockResolvedValue({ id: 'user-1', name:
+          'Student' })
+      35      vi.stubEnv('GITHUB_TOKEN', '')
+      36 +    store.findForUser.mockReset().mockResolvedValue(null)      
+      37 +    store.create                                               
+      38 +      .mockReset()                                             
+      39 +      .mockImplementation(async (_userId, owner, name, files) =
+         +> ({                                                           
+      40 +        id: 'repo-1',                                          
+      41 +        owner,                                                 
+      42 +        name,                                                  
+      43 +        files,                                                 
+      44 +      }))                                                      
+      45 +    lazyRepoStoreMock.mockReset().mockReturnValue(store)       
+      46    })
+      47 
+      48    afterEach(() => {
+
+⏺ Update(app/import/actions.test.ts)
+  ⎿  Added 2 lines
+      110 
+      111      expect(state).toEqual({
+      112        status: 'success',
+      113 +      repoId: 'repo-1',                                       
+      114 +      reused: false,                                          
+      115        owner: 'owner',
+      116        repo: 'repo',
+      117        files: [{ path: 'src/index.ts', size: 120 }],
+
+⏺ Update(app/import/actions.test.ts)
+  ⎿  Added 74 lines
+      126      expect(state).toEqual({ status: 'error', error: 'GitHub ra
+           te limit reached.' })
+      127    })
+      128 
+      129 +  describe('saving (#10)', () => {                            
+      130 +    beforeEach(() => {                                        
+      131 +      fetchRepoTreeMock.mockResolvedValue({ ok: true, files: [
+          +{ path: 'a.ts', size: 1 }] })                                 
+      132 +    })                                                        
+      133 +                                                              
+      134 +    it('saves under the signed in user id, using the database 
+          +client lazily', async () => {                                 
+      135 +      await importRepoAction(initialImportState, formWith('htt
+          +ps://github.com/Owner/Repo'))                                 
+      136 +                                                              
+      137 +      expect(lazyRepoStoreMock).toHaveBeenCalledWith(getDb)   
+      138 +      expect(getDb).not.toHaveBeenCalled()                    
+      139 +      expect(store.findForUser).toHaveBeenCalledWith('user-1',
+          + 'owner', 'repo')                                             
+      140 +      expect(store.create).toHaveBeenCalledWith('user-1', 'own
+          +er', 'repo', [                                                
+      141 +        { path: 'a.ts', size: 1 },                            
+      142 +      ])                                                      
+      143 +    })                                                        
+      144 +                                                              
+      145 +    it('never touches the store for a signed out user', async 
+          +() => {                                                       
+      146 +      getCurrentUserMock.mockResolvedValue(null)              
+      147 +      vi.spyOn(console, 'warn').mockImplementation(() => {})  
+      148 +                                                              
+      149 +      await importRepoAction(initialImportState, formWith('htt
+          +ps://github.com/o/r'))                                        
+      150 +                                                              
+      151 +      expect(store.findForUser).not.toHaveBeenCalled()        
+      152 +      expect(store.create).not.toHaveBeenCalled()             
+      153 +      vi.mocked(console.warn).mockRestore()                   
+      154 +    })                                                        
+      155 +                                                              
+      156 +    it('never touches the store for an invalid URL', async () 
+          +=> {                                                          
+      157 +      await importRepoAction(initialImportState, formWith('htt
+          +ps://gitlab.com/o/r'))                                        
+      158 +                                                              
+      159 +      expect(store.findForUser).not.toHaveBeenCalled()        
+      160 +      expect(store.create).not.toHaveBeenCalled()             
+      161 +    })                                                        
+      162 +                                                              
+      163 +    it('returns the saved repo as reused without calling GitHu
+          +b', async () => {                                             
+      164 +      store.findForUser.mockResolvedValue({                   
+      165 +        id: 'repo-9',                                         
+      166 +        owner: 'o',                                           
+      167 +        name: 'r',                                            
+      168 +        files: [{ path: 'saved.ts', size: 7 }],               
+      169 +      })                                                      
+      170 +                                                              
+      171 +      const state = await importRepoAction(initialImportState,
+          + formWith('https://github.com/o/r'))                          
+      172 +                                                              
+      173 +      expect(state).toEqual({                                 
+      174 +        status: 'success',                                    
+      175 +        repoId: 'repo-9',                                     
+      176 +        reused: true,                                         
+      177 +        owner: 'o',                                           
+      178 +        repo: 'r',                                            
+      179 +        files: [{ path: 'saved.ts', size: 7 }],               
+      180 +      })                                                      
+      181 +      expect(fetchRepoTreeMock).not.toHaveBeenCalled()        
+      182 +      expect(store.create).not.toHaveBeenCalled()             
+      183 +    })                                                        
+      184 +                                                              
+      185 +    it('turns a database error into a generic message and logs
+          + no details', async () => {                                   
+      186 +      store.create.mockRejectedValue(                         
+      187 +        new Error('connect failed: postgresql://user:hunter2@d
+          +b.example/app'),                                              
+      188 +      )                                                       
+      189 +      const error = vi.spyOn(console, 'error').mockImplementat
+          +ion(() => {})                                                 
+      190 +                                                              
+      191 +      const state = await importRepoAction(initialImportState,
+          + formWith('https://github.com/o/r'))                          
+      192 +                                                              
+      193 +      expect(state).toEqual({                                 
+      194 +        status: 'error',                                      
+      195 +        error: 'Could not save this repo. Please try again.', 
+      196 +      })                                                      
+      197 +      expect(error).toHaveBeenCalledOnce()                    
+      198 +      expect(String(error.mock.calls[0])).not.toMatch(/hunter2
+          +|postgresql/)                                                 
+      199 +      error.mockRestore()                                     
+      200 +    })                                                        
+      201 +  })                                                          
+      202 +                                                              
+      203    describe('GitHub token', () => {
+      204      beforeEach(() => {
+      205        fetchRepoTreeMock.mockResolvedValue({ ok: true, files: [
+           { path: 'a.ts', size: 1 }] })
+
+⏺ I'll change that fake connection string so CI's gitleaks scan can't mistake it
+  for a real credential:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Update(app/import/actions.test.ts)
+  ⎿  Added 1 line, removed 1 line
+      184 
+      185      it('turns a database error into a generic message and logs
+            no details', async () => {
+      186        store.create.mockRejectedValue(
+      187 -        new Error('connect failed: postgresql://user:hunter2@d
+          -b.example/app'),                                              
+      187 +        new Error('connect failed for db-internal-host query d
+          +etails'),                                                     
+      188        )
+      189        const error = vi.spyOn(console, 'error').mockImplementat
+           ion(() => {})
+      190 
+
+⏺ Update(app/import/actions.test.ts)
+  ⎿  Added 1 line, removed 1 line
+      193          error: 'Could not save this repo. Please try again.',
+      194        })
+      195        expect(error).toHaveBeenCalledOnce()
+      196 -      expect(String(error.mock.calls[0])).not.toMatch(/hunter2
+          -|postgresql/)                                                 
+      196 +      expect(String(error.mock.calls[0])).not.toMatch(/db-inte
+          +rnal-host|query details/)                                     
+      197        error.mockRestore()
+      198      })
+      199    })
+
+⏺ Update(app/import/import-form.test.tsx)
+  ⎿  Added 19 lines
+      58    it('shows the repo name, file count and kept files on success
+          ', async () => {
+      59      actionMock.mockResolvedValue({
+      60        status: 'success',
+      61 +      repoId: 'repo-1',                                        
+      62 +      reused: false,                                           
+      63        owner: 'owner',
+      64        repo: 'repo',
+      65        files: [
+     ...
+      73 
+      74      expect(await screen.findByText('owner/repo')).toBeTruthy()
+      75      expect(screen.getByText(/2 files kept/i)).toBeTruthy()
+      76 +    expect(screen.queryByText(/already imported/i)).toBeNull() 
+      77      const items = screen.getAllByRole('listitem').map((li) => l
+          i.textContent)
+      78      expect(items).toEqual(['README.md512 B', 'src/index.ts2.0 K
+          B'])
+      79    })
+      80 
+      81 +  it('says when the repo was already imported', async () => {  
+      82 +    actionMock.mockResolvedValue({                             
+      83 +      status: 'success',                                       
+      84 +      repoId: 'repo-1',                                        
+      85 +      reused: true,                                            
+      86 +      owner: 'owner',                                          
+      87 +      repo: 'repo',                                            
+      88 +      files: [{ path: 'a.ts', size: 1 }],                      
+      89 +    })                                                         
+      90 +    render(<ImportForm />)                                     
+      91 +                                                               
+      92 +    await submit('https://github.com/owner/repo')              
+      93 +                                                               
+      94 +    expect(await screen.findByText(/already imported/i)).toBeTr
+         +uthy()                                                         
+      95 +  })                                                           
+      96 +                                                               
+      97    it('uses the singular for one kept file', async () => {
+      98      actionMock.mockResolvedValue({
+      99        status: 'success',
+
+⏺ Update(app/import/import-form.test.tsx)
+  ⎿  Added 2 lines
+       97    it('uses the singular for one kept file', async () => {
+       98      actionMock.mockResolvedValue({
+       99        status: 'success',
+      100 +      repoId: 'repo-1',                                       
+      101 +      reused: false,                                          
+      102        owner: 'o',
+      103        repo: 'r',
+      104        files: [{ path: 'a.ts', size: 1 }],
+
+⏺ Removing the old importRepo (nothing calls it now), and moving its two
+  still-uncovered tests over to importRepoForUser. · summary
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Replacing the old importRepo block (lines 43 to 126) with the two ported
+  tests:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+⏺ Update(lib/services/import-repo.ts)
+  ⎿  Removed 10 lines
+      50    return { ok: true, reused: false, repo }
+      51  }
+      52 
+      53 -export async function importRepo(url: string, deps: ImportRepoD
+         -eps): Promise<ImportRepoResult> {                              
+      54 -  const parsed = parseGitHubUrl(url)                           
+      55 -  if (!parsed.ok) return { ok: false, error: parsed.error }    
+      56 -                                                               
+      57 -  const kept = await fetchKeptFiles(parsed.owner, parsed.repo, 
+         -deps)                                                          
+      58 -  if (!kept.ok) return kept                                    
+      59 -                                                               
+      60 -  return { ok: true, owner: parsed.owner, repo: parsed.repo, fi
+         -les: kept.files }                                              
+      61 -}                                                              
+      62 -                                                               
+      53  /** Fetches the tree from GitHub and applies the §5.1 filter an
+          d size rules. */
+      54  async function fetchKeptFiles(
+      55    owner: string,
+
+⏺ Update(lib/services/import-repo.ts)
+  ⎿  Removed 3 lines
+      10    fetchRepoTree: (owner: string, repo: string) => Promise<Fetch
+          RepoTreeResult>
+      11  }
+      12 
+      13 -export type ImportRepoResult =                                 
+      14 -  { ok: true; owner: string; repo: string; files: RepoFile[] } 
+         -| { ok: false; error: string }                                 
+      15 -                                                               
+      13  /** A repo saved for one user. `owner` and `name` are lowercase
+          d. */
+      14  export type SavedRepo = { id: string; owner: string; name: stri
+          ng; files: RepoFile[] }
+      15 
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Vitest overflows the stack when it formats Prisma's client proxy for an
+  assertion. I'll compare with booleans instead, which tests the same behavior:
+
+⏺ Update(lib/db/client.test.ts)
+  ⎿  Added 3 lines, removed 2 lines
+      27 
+      28      const first = getDb()
+      29 
+      30 -    expect(first).toBeInstanceOf(PrismaClient)                 
+      31 -    expect(getDb()).toBe(first)                                
+      30 +    // Compare as booleans: Vitest cannot format Prisma's clien
+         +t proxy in a failure message.                                  
+      31 +    expect(first instanceof PrismaClient).toBe(true)           
+      32 +    expect(getDb() === first).toBe(true)                       
+      33    })
+      34  })
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ new PrismaClient() returns a proxy, so instanceof is false even though
+  construction worked. I'll check for the client's $disconnect method instead:
+
+⏺ Update(lib/db/client.test.ts)
+  ⎿  Added 3 lines, removed 2 lines
+      27 
+      28      const first = getDb()
+      29 
+      30 -    // Compare as booleans: Vitest cannot format Prisma's clien
+         -t proxy in a failure message.                                  
+      31 -    expect(first instanceof PrismaClient).toBe(true)           
+      30 +    // Compare as booleans: Vitest cannot format Prisma's clien
+         +t proxy in a failure message,                                  
+      31 +    // and the proxy is not an `instanceof PrismaClient`.      
+      32 +    expect(typeof first.$disconnect).toBe('function')          
+      33      expect(getDb() === first).toBe(true)
+      34    })
+      35  })
+
+⏺ Update(lib/db/client.test.ts)
+  ⎿  Added 1 line, removed 1 line
+      1  // @vitest-environment node
+      2  import { afterEach, beforeEach, describe, expect, it, vi } from
+         'vitest'
+      3 -import { PrismaClient } from '@/lib/generated/prisma/client'    
+      3 +import type { PrismaClient } from '@/lib/generated/prisma/client
+        +'                                                               
+      4  import { getDb } from './client'
+      5 
+      6  const cache = globalThis as typeof globalThis & { ownYourCodeDb?
+         : PrismaClient }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All 238 tests pass. Now CI, vercel-build, and Neon's direct URL for
+  migrations:
+
+⏺ Update(.github/workflows/ci.yml)
+  ⎿  Added 2 lines
+      23            node-version: 22
+      24            cache: npm
+      25        - run: npm ci
+      26 +      - name: Validate the Prisma schema                       
+      27 +        run: npx prisma validate                               
+      28        - run: npm run lint
+      29        - run: npm run format:check
+      30        - run: npm run typecheck
+
+⏺ Update(package.json)
+  ⎿  Added 2 lines, removed 1 line
+      15      "test:coverage": "vitest run --coverage",
+      16      "test:e2e": "playwright test",
+      17      "prepare": "git config core.hooksPath .githooks || true",
+      18 -    "postinstall": "prisma generate"                           
+      18 +    "postinstall": "prisma generate",                          
+      19 +    "vercel-build": "prisma migrate deploy && next build"      
+      20    },
+      21    "dependencies": {
+      22      "@anthropic-ai/sdk": "1.16.0",
+
+⏺ Write(prisma.config.ts)
+  ⎿  Added 4 lines, removed 2 lines
+       1  import { defineConfig } from 'prisma/config'
+       2 
+       3  // Prisma requires a default export for its config file.
+       4 -// Reads DATABASE_URL directly instead of env(), which throws w
+         -hen it is unset,                                               
+       4 +// Reads env vars directly instead of env(), which throws when 
+         +one is unset,                                                  
+       5  // so `prisma generate` runs in CI and on install without a dat
+          abase.
+       6 +// Migrations prefer DIRECT_URL: Neon's pooled DATABASE_URL doe
+         +s not support                                                  
+       7 +// the session features Prisma Migrate needs. The app always us
+         +es DATABASE_URL.                                               
+       8  export default defineConfig({
+       9    schema: 'prisma/schema.prisma',
+      10    migrations: { path: 'prisma/migrations' },
+       9 -  datasource: { url: process.env.DATABASE_URL },               
+      11 +  datasource: { url: process.env.DIRECT_URL || process.env.DATA
+         +BASE_URL },                                                    
+      12  })
+
+⏺ Now the README:
+
+⏺ Update(README.md)
+  ⎿  Added 10 lines, removed 1 line
+       7  ## Local setup
+       8 
+       9  ```bash
+      10 -npm ci                                                         
+      10 +npm ci                    # also runs `prisma generate` into li
+         +b/generated/prisma                                             
+      11 +npx prisma migrate deploy # apply migrations to the database in
+         + DATABASE_URL                                                  
+      12  npm run dev
+      13  ```
+      14 
+      15  Also: `brew install gitleaks` (pre-commit secrets scan) and `np
+          x playwright install chromium`.
+      16 
+      17 +### Database                                                   
+      18 +                                                               
+      19 +PostgreSQL through Prisma 7 (`prisma/schema.prisma`, config in 
+         +`prisma.config.ts`). Production uses Neon; locally any Postgres
+         + works, for example a free Neon branch or `docker run -e POSTGR
+         +ES_PASSWORD=postgres -p 5432:5432 postgres`. The Prisma CLI doe
+         +s not read `.env.local`, so export `DATABASE_URL` in your shell
+         + before running `prisma` commands.                             
+      20 +                                                               
+      21 +- Change the schema: edit `prisma/schema.prisma`, then `npx pri
+         +sma migrate dev --name <change>` and commit the new folder in `
+         +prisma/migrations/`.                                           
+      22 +- Tests never need a database: `lib/db/repos.test.ts` runs the 
+         +committed migrations on PGlite, an in process Postgres.        
+      23 +- Vercel runs `npm run vercel-build`, which applies migrations 
+         +(`prisma migrate deploy`) before `next build`.                 
+      24 +                                                               
+      25  ## Checks
+      26 
+      27  ```bash
+
+⏺ Update(README.md)
+  ⎿  Added 2 lines, removed 2 lines
+      41    app --> services[lib/services]
+      42    services --> github[lib/github: GitHub REST API]
+      43    services --> ai[lib/ai: Claude wrapper + read-only repo tools
+          ]
+      44 -  services --> db[(PostgreSQL via Prisma, planned)]            
+      45 -  app --> auth[Auth.js GitHub OAuth, planned]                  
+      44 +  services --> db[(lib/db: PostgreSQL on Neon via Prisma)]     
+      45 +  app --> auth[Auth.js GitHub OAuth]                           
+      46  ```
+      47 
+      48  ## CI/CD
+
+⏺ Update(README.md)
+  ⎿  Added 2 lines
+      58  | `AUTH_SECRET` | Yes | Encrypts the session cookie (`openssl r
+          and -base64 32`) |
+      59  | `AUTH_GITHUB_ID` | Yes | GitHub OAuth App client ID |
+      60  | `AUTH_GITHUB_SECRET` | Yes | GitHub OAuth App client secret |
+      61 +| `DATABASE_URL` | Yes | PostgreSQL connection string (Neon poo
+         +led URL in production); server only, never `NEXT_PUBLIC_*` |   
+      62 +| `DIRECT_URL` | No | Unpooled Neon URL for `prisma migrate`; f
+         +alls back to `DATABASE_URL` |                                  
+      63  | `GITHUB_TOKEN` | No | Raises the GitHub API rate limit for re
+          po imports |
+      64  | `ANTHROPIC_API_KEY` | For AI features | Claude API key; only
+          `lib/ai/claude.ts` reads it |
+      65 
+
+⏺ Update(README.md)
+  ⎿  Added 1 line, removed 1 line
+      63  | `GITHUB_TOKEN` | No | Raises the GitHub API rate limit for re
+          po imports |
+      64  | `ANTHROPIC_API_KEY` | For AI features | Claude API key; only
+          `lib/ai/claude.ts` reads it |
+      65 
+      66 -Local: put them in `.env.local` (callback `http://localhost:300
+         -0/api/auth/callback/github`). Production: Vercel environment va
+         -riables, with a separate OAuth App. E2E sets its own test secre
+         -t in `playwright.config.ts`.                                   
+      66 +Local: put them in `.env.local` (callback `http://localhost:300
+         +0/api/auth/callback/github`). Production: Vercel environment va
+         +riables, with a separate OAuth App. E2E sets its own test secre
+         +t in `playwright.config.ts` and runs without a database: the pa
+         +ges it tests and the URL errors it checks never open a connecti
+         +on, because `lib/db/client.ts` connects on first use.          
+      67 
+      68  ## Documentation
+      69 
+
+⏺ Update(README.md)
+  ⎿  Added 2 lines, removed 1 line
+      70  - [PRD](docs/PRD.md)
+      71  - [Agent instructions](CLAUDE.md)
+      72  - [Security and Definition of Done](docs/security.md)
+      73 -- [Plan](docs/plans/repo-import-page.md)                       
+      73 +- [Plan: repo import page](docs/plans/repo-import-page.md)     
+      74 +- [Plan: save imported repos](docs/plans/save-imported-repo.md)
+      75  - [Session log](docs/session-log.md)
+      76  - [HW4 reflection](docs/hw4-reflection.md)
+      77  - [Sprint 1](docs/sprints/sprint-1.md)
+
+⏺ Now CLAUDE.md:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Update(CLAUDE.md)
+  ⎿  Added 2 lines
+      24  npm test               # Vitest unit and integration tests
+      25  npm run test:coverage  # Vitest with the 70% coverage gate
+      26  npm run test:e2e       # Playwright E2E against a production bu
+          ild
+      27 +npx prisma validate    # Check prisma/schema.prisma (CI runs th
+         +is)                                                            
+      28 +npx prisma migrate dev --name <change>  # New migration after a
+         + schema change (needs DATABASE_URL)                            
+      29  ```
+      30 
+      31  ## Tech Stack
+
+⏺ Update(CLAUDE.md)
+  ⎿  Added 1 line, removed 1 line
+      30 
+      31  ## Tech Stack
+      32 
+      33 -Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, Postg
+         -reSQL + Prisma (planned), Auth.js with GitHub OAuth (planned), 
+         -Claude Agent SDK (planned), Vitest + Playwright, Prettier, GitH
+         -ub Actions, Vercel.                                            
+      33 +Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, Postg
+         +reSQL (Neon) + Prisma 7 with the `pg` driver adapter, Auth.js w
+         +ith GitHub OAuth, Claude Agent SDK (planned), Vitest + Playwrig
+         +ht, Prettier, GitHub Actions, Vercel.                          
+      34 
+      35  ## Architecture
+      36 
+
+⏺ Update(CLAUDE.md)  ⎿  Added 3 lines
+      42  - `app/`: Next.js App Router pages and layouts
+      43  - `lib/rules/`: Business logic as pure functions (for TDD)
+      44  - `lib/ai/`: Claude API wrapper (`claude.ts`, single point for
+          mocking) and read-only agent tools (`repo-tools.ts`)
+      45 +- `lib/db/`: thin Prisma wrapper; `client.ts` (lazy `getDb()`, 
+         +reads `DATABASE_URL`) and per user stores such as `repos.ts`   
+      46 +- `lib/generated/prisma/`: Prisma client generated on `npm ci`;
+         + gitignored, never edit or import from tests except for types  
+      47 +- `prisma/`: `schema.prisma` and committed `migrations/`       
+      48  - `docs/`: Documentation
+      49  - `public/`: Static assets
+      50 
+
+⏺ Update(CLAUDE.md)
+  ⎿  Added 1 line
+      52  - **Business rules:** Implement in `lib/rules/` as pure functio
+          ns so they can be thoroughly unit tested
+      53  - **API routes:** Keep thin; delegate to rules and services
+      54  - **Claude calls:** All go through a single wrapper in `lib/ai/
+          ` to enable easy mocking in tests
+      55 +- **Database access:** Only `lib/db/` imports Prisma. Every que
+         +ry that reads user data filters by the signed in `userId` (A01)
+         +. Services depend on store types (e.g. `RepoStore`), so unit te
+         +sts use in memory fakes; `lib/db/*.test.ts` run real SQL on PGl
+         +ite with the committed migrations                              
+      56 
+      57  ## Coding Conventions
+      58 
+
+⏺ That lib/generated line contradicts repos.test.ts, which imports PrismaClient
+  as a value. Correcting it:
+
+⏺ Update(CLAUDE.md)
+  ⎿  Added 1 line, removed 1 line
+      43  - `lib/rules/`: Business logic as pure functions (for TDD)
+      44  - `lib/ai/`: Claude API wrapper (`claude.ts`, single point for
+          mocking) and read-only agent tools (`repo-tools.ts`)
+      45  - `lib/db/`: thin Prisma wrapper; `client.ts` (lazy `getDb()`,
+          reads `DATABASE_URL`) and per user stores such as `repos.ts`
+      46 -- `lib/generated/prisma/`: Prisma client generated on `npm ci`;
+         - gitignored, never edit or import from tests except for types  
+      46 +- `lib/generated/prisma/`: Prisma client generated on `npm ci`;
+         + gitignored, never edit by hand                                
+      47  - `prisma/`: `schema.prisma` and committed `migrations/`
+      48  - `docs/`: Documentation
+      49  - `public/`: Static assets
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Everything passes, with coverage at 92.9%. Now E2E, which runs a production
+  build with no DATABASE_URL, just like CI:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ The import page now saves repos to Postgres and reuses them on re-import, and
+  every check passed. Nothing is committed yet.
+
+  ┌─────────────────────────┬───────────────────────────────────────────────┐
+  │          Check          │                    Result                     │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ prisma validate         │ valid                                         │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ lint, format:check,     │ clean                                         │
+  │ typecheck               │                                               │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ test:coverage           │ 238 tests pass, 92.9% overall                 │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ test:e2e                │ 8 of 8 pass on a production build with no     │
+  │                         │ DATABASE_URL, as in CI                        │
+  └─────────────────────────┴───────────────────────────────────────────────┘
+
+  What changed:
+  - lib/db/client.ts: a lazy getDb() that loads only on the server, reads
+    DATABASE_URL, and keeps one client per server instance. It is tested for a
+    missing URL and for reusing the same client.
+  - lib/db/repos.ts: a new lazyRepoStore(getDb) that asks for the database only
+    on first use. The plan would have connected before the URL was parsed, so
+    E2E (which has no database) would have shown "Could not save" instead of the
+    URL error. Two PGlite tests cover it.
+  - app/import/actions.ts: uses importRepoForUser(user.id, ...). A database
+    error becomes "Could not save this repo. Please try again." and only the
+    error type is logged, never the message. The import state gains repoId and
+    reused, and the form shows "Already imported. Showing your saved files."
+  - Old importRepo removed: nothing called it anymore. Two of its tests that the
+    new suite didn't cover were moved over (.git stripping, and dropping
+    ignored and oversized files).
+  - CI and scripts: a prisma validate step, a vercel-build script that applies
+    migrations before next build, and an optional DIRECT_URL in prisma.config.ts
+    so migrations can use Neon's unpooled connection.
+  - Docs: README and CLAUDE.md cover the database setup, the env vars, lib/db/
+    and prisma/, and drop the "planned" labels for Prisma and Auth.js.
+
+  Changes to existing tests:
+  - The old success expectation in actions.test.ts and the fixtures in
+    import-form.test.tsx gained the two new fields; no assertions were loosened.
+  - In client.test.ts, Prisma's client is a proxy, so instanceof PrismaClient is
+    false. The test checks the same client comes back twice instead.
+
+  Decisions for you:
+  1. Preview deploys: Vercel runs vercel-build on preview deploys too. If
+     preview shares the production DATABASE_URL, any PR branch with a migration
+     would change the production database. Either give preview its own Neon
+     branch URL, or only run migrations when VERCEL_ENV=production. I haven't
+     changed this.
+  2. Lowercase names: the page now shows owner/repo in lowercase, because that
+     is how it's saved.
+
+  Suggested commits:
+  git add lib/db/client.ts lib/db/client.test.ts lib/db/repos.ts 
+  lib/db/repos.test.ts
+  git commit -m "feat: add lazy Prisma client and repo store (#10)"
+
+  git add app/import/ lib/services/
+  git commit -m "feat: save imports per user from the import page (#10)"
+
+  git add .github/workflows/ci.yml package.json prisma.config.ts README.md 
+  CLAUDE.md
+  git commit -m "ci: validate the Prisma schema, run migrations on Vercel, 
+  document DATABASE_URL (#10)"
+
+  After that come the security-reviewer agent, the session log export, and
+  /create-pr against main.
+
+✻ Worked for 3m 18s · done 19:34
+
+❯ Great catch on Vercel preview deploys! Update vercel-build so prisma migrate  
+  deploy runs only when VERCEL_ENV=production (otherwise just next build, so    
+  unmerged PR previews cannot mutate the production DB and preview builds pass  
+  even before DATABASE_URL is configured). Also merge latest origin/main first  
+  if new PRs (#25, #28, #29, #30) landed cleanly, run security-reviewer on our  
+  full diff against origin/main, re-verify lint/typecheck/test, and stop with   
+  the exact commit commands before we export the session log and open the PR    
+  with Closes #10.                                                              
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Four new PRs are on main (#25, #28, #29, #30), and none of the files they
+  touch overlap with our uncommitted changes, so merging is safe.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ My overlap check only compared uncommitted files, and main also edited the
+  ignore lists we changed in the setup commit. All three conflicts are adjacent
+  additions, so I'll keep both sides of each.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Update(.gitignore)
+  ⎿  Added 1 line
+      51 
+      52  # prisma client (generated on install)
+      53  /lib/generated/
+      54 +                                                               
+      55  # claude code worktrees (other checkouts of this repo)
+      56  /.claude/worktrees/
+
+⏺ Conflicts are resolved and staged. The merge commit still needs to be made;
+  I've left that for you. Now the production-only migration for vercel-build:
+
+⏺ Update(package.json)
+  ⎿  Added 1 line, removed 1 line
+      16      "test:e2e": "playwright test",
+      17      "prepare": "git config core.hooksPath .githooks || true",
+      18      "postinstall": "prisma generate",
+      19 -    "vercel-build": "prisma migrate deploy && next build"      
+      19 +    "vercel-build": "if [ \"$VERCEL_ENV\" = production ]; then 
+         +prisma migrate deploy; fi && next build"                       
+      20    },
+      21    "dependencies": {
+      22      "@anthropic-ai/sdk": "1.16.0",
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The branching works: preview builds only, production migrates and then builds,
+  and a failed migration stops the production build. Updating the README to
+  match:
+
+⏺ Update(README.md)
+  ⎿  Added 1 line, removed 1 line
+      20 
+      21  - Change the schema: edit `prisma/schema.prisma`, then `npx pri
+          sma migrate dev --name <change>` and commit the new folder in `
+          prisma/migrations/`.
+      22  - Tests never need a database: `lib/db/repos.test.ts` runs the
+          committed migrations on PGlite, an in process Postgres.
+      23 -- Vercel runs `npm run vercel-build`, which applies migrations 
+         -(`prisma migrate deploy`) before `next build`.                 
+      23 +- Vercel runs `npm run vercel-build`. Only production deploys (
+         +`VERCEL_ENV=production`, i.e. `main`) apply migrations with `pr
+         +isma migrate deploy` before `next build`, and a failed migratio
+         +n stops the deploy. Preview deploys only build, so an unmerged 
+         +PR can never change the production database, and previews build
+         + even without `DATABASE_URL`.                                  
+      24 
+      25  ## Checks
+      26 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Everything is green after the merge: 354 tests pass with 94% coverage. Next is
+  the security-reviewer agent on the full diff against origin/main:
+
+⏺ security-reviewer(Security review of #10 diff)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ While the review runs, I'll rerun E2E on the merged tree without a database:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ E2E still passes all 8 tests. I'll wait for the security review to finish
+  before giving you the commit commands.
+
+✻ Worked for 1m 1s · done 19:36
+
+⏺ Agent "Security review of #10 diff" finished · 1m 13s
+
+⏺ The security review found nothing high-severity. One finding contradicts a
+  sentence I just wrote in the README, so I'll fix that wording now:
+
+⏺ Update(README.md)
+  ⎿  Added 1 line, removed 1 line
+      20 
+      21  - Change the schema: edit `prisma/schema.prisma`, then `npx pri
+          sma migrate dev --name <change>` and commit the new folder in `
+          prisma/migrations/`.
+      22  - Tests never need a database: `lib/db/repos.test.ts` runs the
+          committed migrations on PGlite, an in process Postgres.
+      23 -- Vercel runs `npm run vercel-build`. Only production deploys (
+         -`VERCEL_ENV=production`, i.e. `main`) apply migrations with `pr
+         -isma migrate deploy` before `next build`, and a failed migratio
+         -n stops the deploy. Preview deploys only build, so an unmerged 
+         -PR can never change the production database, and previews build
+         - even without `DATABASE_URL`.                                  
+      23 +- Vercel runs `npm run vercel-build`. Only production deploys (
+         +`VERCEL_ENV=production`, i.e. `main`) apply migrations with `pr
+         +isma migrate deploy` before `next build`, and a failed migratio
+         +n stops the deploy. Preview deploys only build, so an unmerged 
+         +PR never migrates the production database, and previews build e
+         +ven without `DATABASE_URL`. This gates migrations only: in Verc
+         +el, scope `DATABASE_URL` and `DIRECT_URL` to Production, and gi
+         +ve Preview its own Neon branch (or no database), so preview cod
+         +e never reads or writes production data at runtime.            
+      24 
+      25  ## Checks
+      26 
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I've merged main, made migrations run on production deploys only, and run the
+  security review. Everything passes, and nothing is committed yet. A merge of
+  origin/main is still in progress, so it has to be committed before our own
+  changes.
+
+  Merge with main (#25, #28, #29 and #30 landed): there were 3 conflicts in
+  .gitignore, .prettierignore and eslint.config.mjs. Each side had added a line
+  in the same place (our lib/generated and main's .claude/worktrees), so I kept
+  both lines in each.
+
+  vercel-build: this is the build command Vercel runs.
+  if [ "$VERCEL_ENV" = production ]; then prisma migrate deploy; fi && next 
+  build
+  A dry run showed preview deploys only build, production deploys migrate and
+  then build, and a failed migration stops the production build.
+
+  Checks after the merge:
+
+  ┌────────────────────────────────────────────┬────────────────────────────┐
+  │                   Check                    │           Result           │
+  ├────────────────────────────────────────────┼────────────────────────────┤
+  │ prisma validate, lint, format:check,       │ clean                      │
+  │ typecheck                                  │                            │
+  ├────────────────────────────────────────────┼────────────────────────────┤
+  │ test:coverage                              │ 354 tests pass, 94%        │
+  │                                            │ coverage                   │
+  ├────────────────────────────────────────────┼────────────────────────────┤
+  │ test:e2e                                   │ 8 of 8 pass with no        │
+  │                                            │ database                   │
+  └────────────────────────────────────────────┴────────────────────────────┘
+
+  Security review: no high-severity findings.
+  - Medium (not fixed): there is no per-user limit on imports. Each import now
+    writes up to 201 rows, so a scripted user could fill the Neon storage quota,
+    and use up a shared GitHub token so imports fail for everyone. Rate
+    limiting is issue #26. The reviewer suggests landing #26 first, or adding a
+    per-user cap on saved repos now: one count query before saving, plus a test.
+    Should I add that cap in this PR, or leave it to #26?
+  - Low, fixed in the README: I had written that previews "can never change the
+    production database". Only migrations are gated: previews still read and
+    write it if Vercel gives them the same DATABASE_URL. The README now says to
+    set DATABASE_URL and DIRECT_URL for Production only, and give previews their
+    own Neon branch.
+  - Low and notes, no change needed:
+    - Saved repos are never refreshed. That matters once the content column
+      holds code.
+    - The "concurrent create" test actually runs the two saves one after the
+      other on PGlite, but the reviewer confirmed the logic is right for real
+      Postgres.
+    - getByIdForUser has no caller yet; future repo routes should use it.
+
+  Commit commands, in this order:
+  git add .gitignore && git commit --no-edit
+
+  git add lib/db/client.ts lib/db/client.test.ts lib/db/repos.ts 
+  lib/db/repos.test.ts
+  git commit -m "feat: add lazy Prisma client and repo store (#10)"
+
+  git add app/import/ lib/services/
+  git commit -m "feat: save imports per user from the import page (#10)"
+
+  git add .github/workflows/ci.yml package.json prisma.config.ts README.md 
+  CLAUDE.md
+  git commit -m "ci: validate the Prisma schema and migrate only on production 
+  deploys (#10)"
+
+  git status -s   # should be empty
+
+  The first command completes the merge, and the blank line I added between the
+  two .gitignore sections goes in with it. Then you can export the session log
+  and open the PR with Closes #10.
+
+✻ Cogitated for 2m 38s · done 19:37
+
+!  ls -la "$(git rev-parse --git-dir)/MERGE_HEAD" 2>/dev/null; git status -s    
+  ⎿  -rw-r--r--  1 zouxiaoman  staff  41 12月  1 19:35 ~/ow
+     nyourcode/.git/worktrees/ownyourcode-save-repo/MERGE_HEAD
+      M .github/workflows/ci.yml
+     … +28 lines (ctrl+o to expand)
+
+⏺ The merge is still in progress (MERGE_HEAD exists), and the working tree is
+  what the commit commands expect:
+
+  - Staged (left column): main's changes and the resolved .prettierignore and
+    eslint.config.mjs. These form the merge commit.
+  - MM .gitignore: the resolved conflict is staged. The blank line I added
+    afterwards isn't yet, which is why the first command runs git add 
+    .gitignore.
+  - Unstaged  M and untracked ??: our #10 work. git commit --no-edit commits
+    only what's staged, so all of this stays out of the merge commit.
+
+  So the first command finishes the merge cleanly:
+
+  git add .gitignore && git commit --no-edit
+
+  The three commits after it are unchanged, and git status -s should be empty at
+  the end.
+
+  One question is still open from the security review: should I add a per-user
+  cap on saved repos in this PR, or leave all import limits to #26?
+
+✻ Cooked for 6s · done 19:38
+
+!  git add .gitignore && git commit --no-edit && git add lib/db/client.ts       
+  lib/db/client.test.ts lib/db/repos.ts lib/db/repos.test.ts && git commit -m   
+  "feat: add lazy Prisma client and repo store (#10)" && git add app/import/    
+  lib/services/ && git commit -m "feat: save imports per user from the import   
+  page (#10)" && git add .github/workflows/ci.yml package.json prisma.config.ts 
+  README.md CLAUDE.md && git commit -m "ci: validate the Prisma schema and      
+  migrate only on production deploys (#10)" && git status -s                    
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will still
+     scan for secrets.
+     [feat/save-imported-repo a2626f5] Merge remote-tracking branch
+     'origin/main' into feat/save-imported-repo
+     warning: gitleaks is not installed (brew install gitleaks). CI will still
+     scan for secrets.
+     [feat/save-imported-repo 2866f93] feat: add lazy Prisma client and repo
+     store (#10)
+      4 files changed, 90 insertions(+), 2 deletions(-)
+      create mode 100644 lib/db/client.test.ts
+      create mode 100644 lib/db/client.ts
+     warning: gitleaks is not installed (brew install gitleaks). CI will still
+     scan for secrets.
+     [feat/save-imported-repo 22e4357] feat: save imports per user from the
+     import page (#10)
+      7 files changed, 166 insertions(+), 90 deletions(-)
+     warning: gitleaks is not installed (brew install gitleaks). CI will still
+     scan for secrets.
+     [feat/save-imported-repo 47ebd16] ci: validate the Prisma schema and
+     migrate only on production deploys (#10)
+      5 files changed, 32 insertions(+), 9 deletions(-)
+
+⏺ All four commits are in, and the working tree is clean:
+
+  - a2626f5: merge of origin/main
+  - 2866f93: lazy Prisma client and repo store
+  - 22e4357: the import page saves per user
+  - 47ebd16: Prisma schema check in CI, and migrations only on production
+    deploys
+
+  Next come the session log export and /create-pr with Closes #10. Three things
+  the PR description should cover:
+
+  1. The effect override in package.json: @prisma/config 7.10.1 pins a
+     vulnerable effect 3.20.0, and without the override CI's npm audit fails.
+  2. Vercel setup: set DATABASE_URL and DIRECT_URL for Production only, and give
+     previews their own Neon branch.
+  3. The security review's medium finding: imports have no per-user limit yet.
+
+  The question on that medium finding is still open: should I add a per-user cap
+  on saved repos to this PR before you open it, or leave all import limits to
+  #26?
+
+✻ Baked for 4s · done 19:39
