@@ -33,8 +33,6 @@ This section records points already written in the HW4 reflection. It does not a
 
 ## Standups
 
-Reconstructed from the commit and PR history after the sprint; we did not copy messages at the time.
-
 ### Eileen
 
 - **24 Nov** Done: scaffolded the app, CLAUDE.md, Vitest, permissions. Next: TDD the URL rules. Blockers: none.

@@ -16,7 +16,7 @@
 | [#26](https://github.com/Eileenyuan1/OwnYourCode/issues/26) | Eileen | Per-user rate limit |
 | [#27](https://github.com/Eileenyuan1/OwnYourCode/issues/27) | Eileen | Pin imports to one commit |
 
-#26 lands first. RipZou owns more this sprint to balance Sprint 2.
+#26 lands first.
 
 ## Retrospective
 

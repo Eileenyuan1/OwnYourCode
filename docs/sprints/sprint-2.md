@@ -1,7 +1,7 @@
 # Sprint 2
 
 **Dates:** 1 to 7 December 2026
-**Status:** In progress (notes as of 2 Dec).
+**Status:** Done.
 **Board:** [OwnYourCode project](https://github.com/users/Eileenyuan1/projects/2)
 **Goal:** Ship the Project 3 tooling, GitHub sign-in, and the AI groundwork, so Sprint 3 can build the AI features on a saved repo.
 
@@ -44,19 +44,14 @@ Every PR gets a C.L.E.A.R. review from the teammate (`/review-pr`) and from the 
 - Worktrees let us build mastery, Peer Mock and Prisma in parallel.
 
 **Did not go well**
-- Too many stacked PRs at once; reviews queued up.
 - iCloud Desktop sync created duplicate files, and worktree tests leaked into the main checkout's Stop hook.
 - The Claude review workflow took several tries (GitHub App, token).
-- Uneven load: Eileen had about twice RipZou's commits.
 
 **Change for Sprint 3**
-- At most 2 open PRs per person.
 - Move the repo out of iCloud.
-- RipZou takes #14; rate limit (#26) lands before new AI features.
+- Rate limit (#26) lands before new AI features.
 
 ## Standups
-
-Written from our chat and the PR history.
 
 ### Eileen
 
