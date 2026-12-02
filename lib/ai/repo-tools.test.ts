@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MAX_LINE_CHARS,
+  MAX_OUTPUT_CHARS,
   MAX_READ_LINES,
   MAX_SEARCH_RESULTS,
   listFiles,
@@ -39,6 +41,10 @@ describe('listFiles', () => {
     expect(listFiles(repo, 'lib')).toEqual({ ok: false, error: expect.stringMatching(/no files/) })
   })
 
+  it('accepts a ./ prefixed folder', () => {
+    expect(output(listFiles(repo, './src/db')).split('\n')).toEqual(['src/db/client.ts'])
+  })
+
   it('rejects paths that leave the repo', () => {
     expect(listFiles(repo, '../').ok).toBe(false)
   })
@@ -69,9 +75,33 @@ describe('readFile', () => {
     })
   })
 
-  it('errors for a range outside the file', () => {
+  it('errors for a range that starts outside the file or is reversed', () => {
     expect(readFile(repo, 'src/auth.ts', 5, 6).ok).toBe(false)
     expect(readFile(repo, 'src/auth.ts', 3, 2).ok).toBe(false)
+  })
+
+  it('clamps an end line past the end of the file (review: saves an iteration)', () => {
+    expect(output(readFile(repo, 'src/auth.ts', 3, 99))).toBe(
+      ['3|   return jwt.sign()', '4| }'].join('\n'),
+    )
+  })
+
+  it(`cuts lines longer than ${MAX_LINE_CHARS} characters (minified files)`, () => {
+    const minified = new Map([['app.min.js', 'x'.repeat(100_000)]])
+    const text = output(readFile(minified, 'app.min.js'))
+
+    expect(text.length).toBeLessThan(MAX_LINE_CHARS + 100)
+    expect(text).toMatch(/line cut/)
+  })
+
+  it(`caps the whole result at ${MAX_OUTPUT_CHARS} characters`, () => {
+    const wide = new Map([
+      ['wide.ts', Array.from({ length: 400 }, () => 'y'.repeat(250)).join('\n')],
+    ])
+    const text = output(readFile(wide, 'wide.ts'))
+
+    expect(text.length).toBeLessThanOrEqual(MAX_OUTPUT_CHARS + 200)
+    expect(text).toMatch(/truncated/)
   })
 
   it(`caps output at ${MAX_READ_LINES} lines and says so`, () => {
@@ -100,6 +130,16 @@ describe('searchCode', () => {
 
   it('rejects an empty query', () => {
     expect(searchCode(repo, '  ').ok).toBe(false)
+  })
+
+  it('cuts long matching lines and caps the whole result', () => {
+    const minified = new Map(
+      Array.from({ length: 50 }, (_, i) => [`f${i}.js`, `hit${'z'.repeat(10_000)}`] as const),
+    )
+    const text = output(searchCode(minified, 'hit'))
+
+    expect(text.length).toBeLessThanOrEqual(MAX_OUTPUT_CHARS + 200)
+    expect(text).toMatch(/line cut/)
   })
 
   it(`caps results at ${MAX_SEARCH_RESULTS}`, () => {
