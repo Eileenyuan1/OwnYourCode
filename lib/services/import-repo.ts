@@ -10,9 +10,6 @@ export type ImportRepoDeps = {
   fetchRepoTree: (owner: string, repo: string) => Promise<FetchRepoTreeResult>
 }
 
-export type ImportRepoResult =
-  { ok: true; owner: string; repo: string; files: RepoFile[] } | { ok: false; error: string }
-
 /** A repo saved for one user. `owner` and `name` are lowercased. */
 export type SavedRepo = { id: string; owner: string; name: string; files: RepoFile[] }
 
@@ -48,16 +45,6 @@ export async function importRepoForUser(
 
   const repo = await deps.repos.create(userId, owner, name, kept.files)
   return { ok: true, reused: false, repo }
-}
-
-export async function importRepo(url: string, deps: ImportRepoDeps): Promise<ImportRepoResult> {
-  const parsed = parseGitHubUrl(url)
-  if (!parsed.ok) return { ok: false, error: parsed.error }
-
-  const kept = await fetchKeptFiles(parsed.owner, parsed.repo, deps)
-  if (!kept.ok) return kept
-
-  return { ok: true, owner: parsed.owner, repo: parsed.repo, files: kept.files }
 }
 
 /** Fetches the tree from GitHub and applies the §5.1 filter and size rules. */
