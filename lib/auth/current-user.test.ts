@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { auth } from '@/auth'
+import { auth } from '@/lib/auth/auth'
 import { getCurrentUser } from './current-user'
 
-vi.mock('@/auth', () => ({ auth: vi.fn() }))
+vi.mock('@/lib/auth/auth', () => ({ auth: vi.fn() }))
 
 // auth() is overloaded (session getter and proxy wrapper); tests only use the getter.
 const authMock = auth as unknown as ReturnType<typeof vi.fn>

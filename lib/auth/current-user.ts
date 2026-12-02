@@ -1,4 +1,4 @@
-import { auth } from '@/auth'
+import { auth } from '@/lib/auth/auth'
 
 export type CurrentUser = { id: string; name: string | null }
 

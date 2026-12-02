@@ -1,5 +1,5 @@
 import { connection } from 'next/server'
-import { auth, signIn, signOut } from '@/auth'
+import { auth, signIn, signOut } from '@/lib/auth/auth'
 
 const buttonClass = 'rounded border border-current px-3 py-1 text-sm'
 

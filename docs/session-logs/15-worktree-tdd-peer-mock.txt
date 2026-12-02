@@ -859,7 +859,7 @@ requesting review from Eileenyuan1)
      +     "interviewerId": "user-stranger",
      +     "invite": {
      +       "expiresAt": 2026-12-08T12:00:00.000Z,
-     +       "token": "c1a4d48a0d12dcbee7569ad0345752c90d4cb835b23f6915827c4a56e9ca02e0",
+     +       "token": "<redacted test token>",
      +     },
      +     "questions": [
      +       {
