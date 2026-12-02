@@ -1,16 +1,16 @@
 ▗ ▗   ▖ ▖  Claude Code v2.1.334
            Opus 5.5 · Claude Pro
- ▘▘   ▝▝   ~/ownyourcode-mastery
+ ▘▘   ▝▝   <worktree>
 
 
 !  git worktree list                                                            
-  ⎿  ~/ownyourcode          618cd1a [main]
-     ~/ownyourcode-mastery  618cd1a [feat/mastery-rules]
+  ⎿  <repo>          618cd1a [main]
+     <worktree>  618cd1a [feat/mastery-rules]
 
 ⏺ You have two worktrees, both at 618cd1a:
 
-  - ~/ownyourcode is on main
-  - ~/ownyourcode-mastery is on feat/mastery-rules, and this
+  - <repo> is on main
+  - <worktree> is on feat/mastery-rules, and this
     session is running here
 
   feat/mastery-rules has no commits beyond main yet. If you want to start on the
@@ -250,7 +250,7 @@ write code yet.)
   ?? lib/rules/mastery.ts
 
   No test: commit for mastery exists on any branch either. The commit may have
-  been run in the other worktree (~/ownyourcode on main), or it
+  been run in the other worktree (<repo> on main), or it
   may not have gone through.
 
   If I start Green now, the stubs in mastery.ts get replaced, and there's no

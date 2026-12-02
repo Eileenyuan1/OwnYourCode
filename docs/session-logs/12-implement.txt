@@ -1,6 +1,6 @@
 ▗ ▗   ▖ ▖  Claude Code v2.1.331
            Opus 5.5 · Claude Pro
- ▘▘   ▝▝   ~/ownyourcode
+ ▘▘   ▝▝   <repo>
 
 ▎ [✻] [✻] [✻] · Share Claude Code and earn $10 in usage credits · /passes
 
@@ -194,7 +194,7 @@
   ⎿  /plan to preview
 
 ⏺ Approved Claude's plan
-  ⎿  Plan saved to: ~/.claude/plans/delegated-booping-torvalds-of-550eb71a-1896-
+  ⎿  Plan saved to: <plan file>
      453f-a41a-0b25ed2d2d07.md · /plan to edit
      Plan: save the repo import page plan and commit it
 
@@ -394,7 +394,7 @@
 
 ❯ /export ../ownyourcode-logs/11-explore-plan.txt                               
   ⎿  Conversation exported to
-     /Users/zouxiaoman/ownyourcode-logs/11-explore-plan.txt
+     <home>/ownyourcode-logs/11-explore-plan.txt
 
 ❯ Implement the plan one commit at a time. Start with commit 1 only: the GitHub 
   client and its tests. After that piece, run npm test and npm run lint, show   

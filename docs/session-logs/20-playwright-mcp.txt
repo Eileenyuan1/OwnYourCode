@@ -1,6 +1,6 @@
  ▐▛███▛█   Claude Code v2.1.325
 ▝▜██████▀  Opus 5.5 · Claude Enterprise
- ▝▝   ▝▝   ~/Desktop/NEU/GitHub/ownyourcode
+ ▝▝   ▝▝   <repo>
 
 
 ❯ Use the playwright MCP to open http://localhost:3000 and tell me what the     
