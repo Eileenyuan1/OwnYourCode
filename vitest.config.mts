@@ -11,8 +11,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     passWithNoTests: true,
-    // Playwright owns the e2e folder.
-    exclude: ['**/node_modules/**', '**/.next/**', 'e2e/**'],
+    // Playwright owns e2e; Claude Code worktrees are other checkouts of this repo.
+    exclude: ['**/node_modules/**', '**/.next/**', 'e2e/**', '.claude/worktrees/**'],
     coverage: {
       provider: 'v8',
       include: ['app/**/*.{ts,tsx}', 'lib/**/*.ts'],
