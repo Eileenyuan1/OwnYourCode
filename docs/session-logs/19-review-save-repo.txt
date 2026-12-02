@@ -1,0 +1,173 @@
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Opus 5.5 · Claude Enterprise
+ ▝▝   ▝▝   ~/…/ownyourcode/.claude/worktrees/pr-review-kanban-setup-774e91
+
+
+❯ /review-pr feat/save-imported-repo                                            
+
+  Read 1 file, ran 2 shell commands (ctrl+o to expand)
+
+⏺ security-reviewer(Security review save-imported-repo)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ Bash(SP=<scratchpad>…)
+  ⎿  ci=0
+
+      RUN  v5.1.1 <scratchpad>/...
+     … +23 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to the worktree folder
+  ⎿  (another command ran in this repository at the same time; a change 
+     made by either may show under either result)
+  ⎿  (timeout 10m)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Tests, lint, and typecheck all pass on the branch. I'm waiting on the security
+  reviewer before I write up the review.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The security reviewer is still running. I'll write up the C.L.E.A.R. review
+  once it finishes.
+
+✻ Cooked for 1m 1s · done 11:01 AM
+
+› Message from security-reviewer
+  I found no blocking issues in `origin/main...origin/feat/save-imported-repo`.
+  There are 2 nits and 2 questions below. `npm audit --audit-level=high` on the
+  branch lockfile (lockfile only, no install) found 0 vulnerabilities.
+
+  **A01 (access control): no findings**
+  - `getCurrentUser()` (`lib/auth/current-user.ts:6-11`) returns
+  `session.user.id`, or null if it is missing.
+  - That id is set in `lib/auth/callbacks.ts:8` as `token.sub =
+  account.providerAccountId` for the `github` provider, then copied in
+  `session()` at line 12. So the id is the stable GitHub account id. Sessions
+  use JWT (`auth.ts:9`) and GitHub is the only provider, so there is no other
+  way to sign in that could set the id.
+  - `app/import/actions.ts:17-22` rejects calls with no session before reading
+  form data. Line 37 passes `user.id` from the server, never from the form.
+  - Every query in `lib/db/repos.ts` includes the user id: `findForUser` uses
+  the `userId_owner_name` key (lines 26-29), `create` writes `userId` (line 37),
+  and `getByIdForUser` filters on `{ id, userId }` (line 58). The
+  `@@unique([userId, owner, name])` constraint in the schema enforces the same
+  rule in the database.
+  - The P2002 fallback (lines 48-53) looks the repo up again under the same
+  user, so it cannot return another user's repo.
+  - The response sends only id, owner, name, path and size, never `content`
+  (`actions.ts:52-60`, `savedRepoSelect`).
+  - Question, `lib/auth/callbacks.ts:8`: `Repo.userId` holds the raw GitHub
+  account id with no provider prefix. If another provider is ever added, ids
+  from the two could collide. Either keep GitHub as the only provider
+  (security.md A07 already requires that) or store ids as `github:<id>`.
+
+  **A05 (misconfiguration): no findings**
+  - `lib/db/client.ts:14` names the missing variable but never prints its value.
+  The client is created on first use and imports `server-only`.
+  - `prisma.config.ts:11` reads `DIRECT_URL`, then `DATABASE_URL`, from env.
+  Nothing is hardcoded and no `NEXT_PUBLIC_*` variable is involved.
+  - `actions.ts:41-47` catches errors and shows the user a generic message, so
+  no stack trace reaches them.
+
+  **A09 (logging): no findings**
+  - `actions.ts:20` logs the access denial without user data.
+  - `actions.ts:44-46` logs only `error.name`, never the message, which could
+  contain the connection string. `GITHUB_TOKEN` is never logged.
+
+  **A10 (SSRF): no findings.** The fetch host is fixed (`api.github.com`), and
+  owner and repo come from `parseGitHubUrl` and are passed through
+  `encodeURIComponent` (`lib/github/fetch-repo-tree.ts:49`).
+
+  **Migration and deploy safety**
+  - `package.json:19` `vercel-build` runs `prisma migrate deploy` only when
+  `VERCEL_ENV=production`. If the migration fails, `&&` stops the build. This is
+  fine.
+  - The migration (`prisma/migrations/20261201000000_init/migration.sql`) only
+  creates tables and indexes. It is additive, and RepoFile rows are deleted with
+  their repo (cascade).
+  - Nit, `package.json:19`: the migration runs before `next build`. If the build
+  then fails, the database schema is already newer than the code running in
+  production. That is harmless for this first migration, but future migrations
+  should stay backward compatible.
+  - Question, deploy config (README line 23): previews only skip migrations.
+  They still use the production database at runtime if Vercel gives Preview the
+  same `DATABASE_URL`. The README says to scope `DATABASE_URL` and `DIRECT_URL`
+  to Production only. Please confirm that is actually set in Vercel before
+  merging.
+
+  **Rate limits**
+  - Nit, `app/import/actions.ts:23` (`TODO(#26)`): there is no per-user limit
+  and no cap on saved repos. Each import writes up to 201 rows and uses the
+  shared `GITHUB_TOKEN`. This is not an AI endpoint, so the rule in security.md
+  is not strictly broken, but #26 should land soon or a per-user repo cap should
+  be added.
+
+  **Session log `docs/session-logs/17-worktree-prisma-save-repo.txt`: no secrets
+  found**
+  - I searched for `postgres(ql)://`, `DATABASE_URL=`, `DIRECT_URL=`,
+  `password`, `npg_`, `ghp_`/`gho_`/`github_pat_`, `sk-ant`, `AUTH_SECRET=`,
+  `Bearer`, `neon.tech`/`@ep-` hosts, private keys, and long random strings.
+  - The only hits are harmless:
+    - The test fake `postgresql://user:hunter2@db.example/app` (log lines 1953
+  and 1989, from `app/import/actions.test.ts`).
+    - The Docker example `POSTGRES_PASSWORD=postgres` (log line 2240, from the
+  README).
+    - Env var names in the README table.
+  - The one `cat .env.example` attempt in the log redacted the values, and the
+  permission request was denied anyway (log lines 19-21).
+
+  **Other checks: no findings.** There is no raw SQL (Prisma only), no
+  `dangerouslySetInnerHTML` (React escapes the file paths in `import-form.tsx`),
+  and no AI or agent code in this diff.
+
+  Files reviewed (on the branch): `app/import/actions.ts`, `lib/db/client.ts`,
+  `lib/db/repos.ts`, `lib/services/import-repo.ts`, `lib/auth/current-user.ts`,
+  `lib/auth/callbacks.ts`, `auth.ts`, `prisma/schema.prisma`,
+  `prisma.config.ts`, `prisma/migrations/20261201000000_init/migration.sql`,
+  `package.json`, `.github/workflows/ci.yml`, `README.md`.
+
+  Made 1 scratchpad edit +33 (ctrl+o to expand)
+
+⏺ Agent "Security review save-imported-repo" finished · 1m 5s
+
+⏺ I reviewed feat/save-imported-repo and the verdict is Approve, with no
+  blocking issues. The review is saved for you to post:
+  <scratchpad>/review-save-imported-repo.md
+
+  I checked the branch out in a temporary worktree. All 354 tests pass, lint and
+  typecheck are clean, and line coverage is 94%. The security reviewer agent
+  found no blocking issues, and npm audit reports no vulnerabilities. It also
+  searched the committed session log and found no secrets.
+
+  Ask before merging: confirm in Vercel that DATABASE_URL and DIRECT_URL are set
+  for Production only. Preview deploys skip migrations, but they would still
+  read and write the production database if they get the same DATABASE_URL.
+
+  Other questions:
+  - Re-importing never refreshes the saved file list. If the student pushes new
+    files, a re-import still shows the old list. The PRD only says "reuses it",
+    so this is fine for MVP, but is a refresh follow-up planned?
+  - Repo.userId stores the raw GitHub id. That is fine while GitHub is the only
+    sign-in provider; a github: prefix would avoid id collisions if another
+    provider is added.
+
+  Nits:
+  - Error message: the catch in app/import/actions.ts:41 shows "Could not save
+    this repo" for any error, including database reads and a missing
+    DATABASE_URL. "Could not import this repo" would be accurate for all of
+    them.
+  - effect override: the reason for the override in package.json is only in a
+    commit message. One line in the PR description would explain it to whoever
+    bumps dependencies next.
+  - Rate limit: imports have no per-user rate limit yet. This is already tracked
+    in #26.
+  - Deploy order: vercel-build runs the migration before next build. If the
+    build then fails, production has a newer database schema than its code. That
+    is harmless for this first migration, but later migrations should stay
+    backward compatible.
+  - Uncovered branch: the one untested branch is the case where something other
+    than an Error is thrown, at actions.ts:45.
+  - Cosmetic: repo names display in lowercase, so Owner/Repo shows as
+    owner/repo.
+
+✻ Sautéed for 1m 55s · done 11:02 AM
