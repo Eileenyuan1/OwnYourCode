@@ -46,7 +46,12 @@ flowchart LR
 
 | Name | Required | Purpose |
 |---|---|---|
+| `AUTH_SECRET` | Yes | Encrypts the session cookie (`openssl rand -base64 32`) |
+| `AUTH_GITHUB_ID` | Yes | GitHub OAuth App client ID |
+| `AUTH_GITHUB_SECRET` | Yes | GitHub OAuth App client secret |
 | `GITHUB_TOKEN` | No | Raises the GitHub API rate limit for repo imports |
+
+Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callback/github`). Production: Vercel environment variables, with a separate OAuth App. E2E sets its own test secret in `playwright.config.ts`.
 
 ## Documentation
 

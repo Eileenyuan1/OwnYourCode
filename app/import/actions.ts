@@ -12,7 +12,11 @@ export async function importRepoAction(
   formData: FormData,
 ): Promise<ImportState> {
   const user = await getCurrentUser()
-  if (!user) return { status: 'error', error: 'Please sign in to import a repo.' }
+  if (!user) {
+    // A09: log the denial without user data or tokens.
+    console.warn('access denied: importRepoAction without a session')
+    return { status: 'error', error: 'Please sign in to import a repo.' }
+  }
   // TODO: apply a per user rate limit before calling GitHub.
 
   const url = formData.get('url')

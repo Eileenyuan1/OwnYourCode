@@ -28,8 +28,9 @@ describe('importRepoAction', () => {
     vi.unstubAllEnvs()
   })
 
-  it('rejects signed out users without calling GitHub', async () => {
+  it('rejects and logs signed out users without calling GitHub', async () => {
     getCurrentUserMock.mockResolvedValue(null)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     const state = await importRepoAction(
       initialImportState,
@@ -38,6 +39,8 @@ describe('importRepoAction', () => {
 
     expect(state).toEqual({ status: 'error', error: expect.stringMatching(/sign in/i) })
     expect(fetchRepoTreeMock).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/access denied/))
+    warn.mockRestore()
   })
 
   describe('rejects bad input without calling GitHub', () => {

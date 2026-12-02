@@ -47,9 +47,6 @@ jobs:
   e2e:
     name: E2E tests (Playwright)
     runs-on: ubuntu-latest
-    env:
-      AUTH_SECRET: e2e-only-secret-not-for-production
-      AUTH_TRUST_HOST: 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
