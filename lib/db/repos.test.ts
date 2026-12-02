@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { PrismaPGlite } from 'pglite-prisma-adapter'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PrismaClient } from '@/lib/generated/prisma/client'
 import type { RepoFile } from '@/lib/rules/repo-import'
-import { createRepoStore, type DbRepoStore } from './repos'
+import { createRepoStore, lazyRepoStore, type DbRepoStore } from './repos'
 
 // Real SQL on an in process Postgres, with the committed migrations applied in order.
 const migrationsDir = join(process.cwd(), 'prisma', 'migrations')
@@ -149,5 +149,26 @@ describe('createRepoStore', () => {
     await db.repo.delete({ where: { id: created.id } })
 
     expect(await db.repoFile.count()).toBe(0)
+  })
+})
+
+describe('lazyRepoStore', () => {
+  it('does not ask for a client until a method is used', () => {
+    const getClient = vi.fn(() => db)
+
+    lazyRepoStore(getClient)
+
+    expect(getClient).not.toHaveBeenCalled()
+  })
+
+  it('asks once, then saves and reads through that client', async () => {
+    const getClient = vi.fn(() => db)
+    const lazy = lazyRepoStore(getClient)
+
+    const created = await lazy.create('user-1', 'owner', 'repo', keptFiles)
+
+    expect(await lazy.findForUser('user-1', 'owner', 'repo')).toEqual(created)
+    expect(await lazy.getByIdForUser('user-1', created.id)).toEqual(created)
+    expect(getClient).toHaveBeenCalledOnce()
   })
 })

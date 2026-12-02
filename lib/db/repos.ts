@@ -60,3 +60,17 @@ export function createRepoStore(db: PrismaClient): DbRepoStore {
 
   return { findForUser, create, getByIdForUser }
 }
+
+/**
+ * A store that asks for its client on first use, so a request that fails
+ * validation (a bad URL, a signed out user) never needs the database.
+ */
+export function lazyRepoStore(getClient: () => PrismaClient): DbRepoStore {
+  let store: DbRepoStore | undefined
+  const get = () => (store ??= createRepoStore(getClient()))
+  return {
+    findForUser: (...args) => get().findForUser(...args),
+    create: (...args) => get().create(...args),
+    getByIdForUser: (...args) => get().getByIdForUser(...args),
+  }
+}
