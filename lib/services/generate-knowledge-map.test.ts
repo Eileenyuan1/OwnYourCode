@@ -52,7 +52,10 @@ describe('generateKnowledgeMap', () => {
 
     expect(result.ok).toBe(true)
     expect(runRepoAgent).toHaveBeenCalledTimes(2)
-    expect(runRepoAgent.mock.calls[1][0].prompt).toMatch(/rejected[\s\S]*src\/missing\.ts/)
+    const retryPrompt = runRepoAgent.mock.calls[1][0].prompt
+    expect(retryPrompt).toMatch(/rejected[\s\S]*citation 1: file is not in the repo/)
+    // Model output stays out of the trusted user turn (review blocking item).
+    expect(retryPrompt).not.toContain('src/missing.ts')
   })
 
   it('regenerates when the reply is not JSON', async () => {
@@ -69,6 +72,34 @@ describe('generateKnowledgeMap', () => {
 
     expect(result).toEqual({ ok: false, error: expect.stringMatching(/try again/) })
     expect(runRepoAgent).toHaveBeenCalledTimes(MAX_ATTEMPTS)
+  })
+
+  it('accepts a citation to the last line, counting a trailing empty line (matches read_file)', async () => {
+    const runRepoAgent = agentReplying(map(4, 'src/db.ts:11'))
+
+    expect((await generateKnowledgeMap(repo, { runRepoAgent })).ok).toBe(true)
+  })
+
+  it('returns an error instead of throwing when the agent fails', async () => {
+    const runRepoAgent = vi.fn().mockRejectedValue(new Error('Claude is unavailable'))
+
+    expect(await generateKnowledgeMap(repo, { runRepoAgent })).toEqual({
+      ok: false,
+      error: expect.stringMatching(/try again/),
+    })
+  })
+
+  it('rejects oversized fields from the model', async () => {
+    const huge = JSON.stringify({
+      topics: Array.from({ length: 4 }, (_, i) => ({
+        title: 'T'.repeat(500) + i,
+        summary: 'S',
+        citations: ['src/auth.ts'],
+      })),
+    })
+    const runRepoAgent = agentReplying(huge, huge)
+
+    expect((await generateKnowledgeMap(repo, { runRepoAgent })).ok).toBe(false)
   })
 
   it('checks line ranges against the real file lengths', async () => {

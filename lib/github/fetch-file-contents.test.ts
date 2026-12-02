@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fetchFileContents } from './fetch-file-contents'
 
-function fakeFetch(files: Record<string, string | number>) {
-  return vi.fn(async (url: string | URL | Request) => {
+function fakeFetch(files: Record<string, string | number>, delays: Record<string, number> = {}) {
+  return vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
     const path = decodeURIComponent(String(url).split('/HEAD/')[1])
+    if (delays[path]) await new Promise((resolve) => setTimeout(resolve, delays[path]))
     const body = files[path]
     if (typeof body === 'number') return new Response('', { status: body })
     if (body === undefined) return new Response('', { status: 404 })
@@ -13,7 +14,8 @@ function fakeFetch(files: Record<string, string | number>) {
 
 describe('fetchFileContents', () => {
   it('downloads each file from raw.githubusercontent.com in the original order', async () => {
-    const fetch = fakeFetch({ 'b.ts': 'B', 'src/a b.ts': 'A' })
+    // The first file finishes last, so the order must be restored.
+    const fetch = fakeFetch({ 'b.ts': 'B', 'src/a b.ts': 'A' }, { 'src/a b.ts': 10 })
 
     const result = await fetchFileContents('own', 'repo', ['src/a b.ts', 'b.ts'], { fetch })
 
@@ -54,10 +56,64 @@ describe('fetchFileContents', () => {
     expect(result).toEqual({ ok: false, error: expect.stringMatching(/reach GitHub/) })
   })
 
-  it('returns an empty snapshot for no files', async () => {
-    expect(await fetchFileContents('o', 'r', [], { fetch: fakeFetch({}) })).toEqual({
+  it('fails when no text files are left after dropping binary ones', async () => {
+    const fetch = fakeFetch({ 'a.bin': 'x\u0000y' })
+
+    expect(await fetchFileContents('o', 'r', ['a.bin'], { fetch })).toEqual({
+      ok: false,
+      error: expect.stringMatching(/no text files/i),
+    })
+  })
+
+  it('refuses redirects and sets a timeout on each download (A10)', async () => {
+    const fetch = fakeFetch({ 'a.ts': 'ok' })
+
+    await fetchFileContents('o', 'r', ['a.ts'], { fetch })
+
+    const init = fetch.mock.calls[0][1]
+    expect(init?.redirect).toBe('error')
+    expect(init?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it.each([
+    ['owner', '..', 'r', 'a.ts'],
+    ['repo', 'o', '.', 'a.ts'],
+    ['path', 'o', 'r', '../other/a.ts'],
+  ])(
+    'rejects a %s that is not a plain segment, without fetching',
+    async (_label, owner, repo, path) => {
+      const fetch = fakeFetch({})
+
+      expect((await fetchFileContents(owner, repo, [path], { fetch })).ok).toBe(false)
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  it('fails cleanly when a response body cannot be read', async () => {
+    const broken = new Response('x')
+    vi.spyOn(broken, 'text').mockRejectedValue(new TypeError('stream broke'))
+    const fetch = vi.fn().mockResolvedValue(broken)
+
+    expect(await fetchFileContents('o', 'r', ['a.ts'], { fetch })).toEqual({
+      ok: false,
+      error: expect.stringMatching(/a\.ts/),
+    })
+  })
+
+  it('stops starting new downloads after the first error', async () => {
+    const fetch = fakeFetch({ 'a.ts': 500, 'b.ts': 'B', 'c.ts': 'C' })
+
+    await fetchFileContents('o', 'r', ['a.ts', 'b.ts', 'c.ts'], { fetch, concurrency: 1 })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips a file larger than 100 KB (PRD §5.1), even if it grew after the tree fetch', async () => {
+    const fetch = fakeFetch({ 'a.ts': 'ok', 'big.ts': 'x'.repeat(102_401) })
+
+    expect(await fetchFileContents('o', 'r', ['a.ts', 'big.ts'], { fetch })).toEqual({
       ok: true,
-      repo: new Map(),
+      repo: new Map([['a.ts', 'ok']]),
     })
   })
 })
