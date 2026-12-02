@@ -1,0 +1,552 @@
+▗ ▗   ▖ ▖  Claude Code v2.1.334
+           Opus 5.5 · Claude Pro
+ ▘▘   ▝▝   ~/ownyourcode-peer-mock
+
+
+!  git worktree list                                                            
+  ⎿  ~/ownyourcode            618cd1a [main]
+     ~/ownyourcode-mastery    3cf4dc7 [feat/mastery-rules]
+     ~/ownyourcode-peer-mock  618cd1a [feat/peer-mock-rules
+     ]
+
+⏺ You have three worktrees:
+
+  - ownyourcode is on main at 618cd1a.
+  - ownyourcode-mastery is on feat/mastery-rules at 3cf4dc7, one commit past
+    main.
+  - ownyourcode-peer-mock is the one this session is in. It's on
+    feat/peer-mock-rules at 618cd1a, with no commits past main yet and no
+    uncommitted changes.
+
+  Do you want to start the Peer Mock access rules from PRD §5.4 here, test first
+  with /tdd-feature?
+
+✻ Brewed for 3s · done 18:16
+
+❯ /tdd-feature 15 (scope: pure Peer Mock access, invite expiry, join,           
+visibility, rating, and revocation rules in lib/rules/peer-mock.ts for PRD §5.4 
+and #15. DB persistence, routes, and UI will follow in a separate slice once    
+Prisma and sign-in merge. Start with Step 1 Plan only; do not write code yet.)  
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Step 1 Plan: Peer Mock access rules (#15, PRD §5.4)
+
+  Files: lib/rules/peer-mock.ts and lib/rules/peer-mock.test.ts. I'll match the
+  style of repo-import.ts: named exports, a { ok: true } | { ok: false, error }
+  result type, and it.each tables.
+
+  Approach: each function is pure. It takes a plain session snapshot, the acting
+  userId, and now: Date as arguments, so there are no clock or DB calls. The
+  one impure step is creating the token. I'll pass in a byte generator that
+  defaults to crypto.randomBytes(32), so tests stay deterministic.
+
+  type PeerMockStatus = 'not_started' | 'in_progress' | 'completed'
+  type PeerRating = 'correct' | 'partial' | 'incorrect'
+  type Invite = { token: string; expiresAt: Date }
+  type PeerMockSession = {
+    candidateId: string
+    interviewerId: string | null
+    status: PeerMockStatus
+    invite: Invite | null
+    ratings: Record<string, { rating: PeerRating; note?: string }> // keyed by 
+  questionId
+  }
+
+  Acceptance criteria and test cases
+
+  AC1. Only the candidate creates the session and its invite
+  - canCreatePeerMock(userId, repo.ownerId) returns true for the owner and false
+    for anyone else.
+  - createInvite(session, userId, now) rejects anyone who isn't the candidate.
+
+  AC2. The invite is random and expires after 7 days
+  - The token is 32 random bytes, which is 64 hex characters (security.md A02).
+  - Two calls produce different tokens.
+  - expiresAt is now plus 7 days.
+  - isInviteExpired is false 1 ms before expiry and true at expiry and after.
+
+  AC3. At most one interviewer, and never the candidate
+  joinSession(session, userId, token, now):
+  - Accepts: a valid token from a new user, which sets interviewerId.
+  - Rejects:
+    - a wrong token
+    - an expired token
+    - a session with no invite
+    - the candidate's own user
+    - a second user once an interviewer exists
+    - a completed session
+
+  AC4. The interviewer views, rates, and adds notes
+  - canViewSession: true for the candidate and the current interviewer, false
+    for anyone else.
+  - rateAnswer(session, userId, questionId, rating, note?):
+    - Accepts: correct, partial or incorrect from the interviewer, with or
+      without a note.
+    - Rejects:
+      - the candidate
+      - a stranger
+      - a revoked interviewer
+      - an invalid rating
+      - a completed session
+  - completeSession: only the interviewer can complete. After that, rateAnswer
+    rejects.
+
+  AC5. Reference answers stay hidden from the candidate until completion
+  - canSeeReferenceAnswers gives:
+    - the interviewer: true in in_progress
+    - the candidate: false in not_started and in_progress, true in completed
+    - a stranger: always false
+
+  AC6. The interviewer can't see the candidate's other sessions or mastery
+  - canViewSession for session B is false for the interviewer of session A.
+  - canViewMastery(ownerId, userId) is true only for the owner.
+
+  AC7. Revocation takes effect immediately
+  - Only the candidate can call revokeInterviewer.
+  - Afterwards the old interviewer fails canViewSession, canSeeReferenceAnswers
+    and rateAnswer.
+
+  AC8. Ratings update mastery under §5.2
+  - toMasteryOutcome(rating) maps 1:1 to correct, partial and incorrect, which
+    become +10, +3 and −10 through applyOutcome.
+
+  Questions before I write tests
+
+  I've put my recommended default first in each question.
+
+  1. Dependency on the mastery rules. lib/rules/mastery.ts exists only on
+     feat/mastery-rules and isn't merged into main.
+     - (a) I recommend defining the 1:1 rating mapping here and adding the
+       applyOutcome wiring after #mastery merges.
+     - (b) Alternatively, I rebase onto that branch now.
+  2. Re-rating an answer. Ratings are stored as one entry per question. The open
+     question is when ratings reach mastery.
+     - (a) Recommended: the interviewer can change a rating until completion,
+       and mastery is applied once, from the final ratings, at completion. This
+       avoids double counting.
+     - (b) Alternatively, each question can be rated only once and mastery
+       updates immediately.
+  3. What revoking does to the invite.
+     - (a) Recommended: revoking also clears the invite, so the old link stops
+       working. The candidate must create a new link, and then a new interviewer
+       can join.
+     - (b) Alternatively, revoking only clears interviewerId and the existing
+       link still works.
+  4. Status transitions.
+     - (a) Recommended: joining moves the session from not_started to
+       in_progress. Completion is allowed only once every question is rated.
+     - (b) Alternatively, completion is allowed at any time.
+  5. Revoking after completion. §5.4 says the candidate can revoke "at any
+     time".
+     - (a) Recommended: allow it, which removes the interviewer's read access to
+       the completed session.
+     - (b) Alternatively, block it once the session is completed.
+  6. Expiry boundary. I recommend treating the invite as expired at exactly
+     createdAt + 7d, using now >= expiresAt.
+
+  Once you confirm or change these, I'll write the failing tests (Step 2, Red).
+
+✻ Cooked for 33s · done 18:18
+
+❯ ──                                                                            
+
+⏺ Your last message came through empty, so I'm still on Step 1 and haven't
+  written any tests.
+
+  If my recommended options all work for you, reply "go with the defaults" and
+  I'll start Step 2 (Red). Those defaults are:
+
+  1. Mastery: define the 1:1 rating mapping here and add the applyOutcome wiring
+     after the mastery branch merges.
+  2. Re-rating: ratings can change until completion, and mastery is applied
+     once, at completion.
+  3. Revoking: it also clears the invite, so the candidate needs a new link
+     before anyone else can join.
+  4. Status: joining starts the session, and it can only be completed once every
+     question is rated.
+  5. Revoking after completion: it's allowed, and it removes the interviewer's
+     read access to the completed session.
+  6. Expiry: the invite counts as expired from exactly 7 days after creation
+     (now >= expiresAt).
+
+  Otherwise, tell me which numbers you want changed.
+
+✻ Cogitated for 3s · done 18:19
+
+❯ All of your recommended (a) choices and now >= expiresAt at 7 days look       
+    right (especially invalidating the invite token on revoke so a revoked      
+    interviewer cannot rejoin with the old link). Proceed to Step 2 (Red):      
+    create lib/rules/peer-mock.ts with exported types/constants and function    
+    stubs throwing new Error('not implemented'), plus                           
+    lib/rules/peer-mock.test.ts covering all planned cases. Run npm test to     
+    verify it fails for the right reason, then stop so                          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Write(lib/rules/peer-mock.ts)
+  ⎿  Wrote 120 lines to lib/rules/peer-mock.ts
+      1 import { randomBytes as nodeRandomBytes } from 'node:crypto'
+      2 
+      3 export type PeerMockStatus = 'not_started' | 'in_progress' | 'com
+        pleted'
+      4 
+      5 export type PeerRating = 'correct' | 'partial' | 'incorrect'
+      6 
+      7 export const PEER_RATINGS: readonly PeerRating[] = ['correct', 'p
+        artial', 'incorrect']
+      8 
+     … +112 lines (ctrl+o to expand)
+
+⏺ Write(lib/rules/peer-mock.test.ts)
+  ⎿  Wrote 453 lines to lib/rules/peer-mock.test.ts
+       1 import { describe, expect, it, vi } from 'vitest'
+       2 import {
+       3   INVITE_TOKEN_BYTES,
+       4   INVITE_TTL_MS,
+       5   canSeeReferenceAnswers,
+       6   canViewMastery,
+       7   canViewSession,
+       8   completeSession,
+       9   createInvite,
+      10   createPeerMockSession,
+     … +443 lines (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Step 2 (Red) is done: all 75 new tests fail, and each one fails on the not 
+  implemented stub, so none fail on a typo or bad setup. The other 101 existing
+  tests still pass, and typecheck and ESLint are clean on both files.
+
+  The two new files are lib/rules/peer-mock.ts (exported types and constants,
+  with each function a stub that throws) and lib/rules/peer-mock.test.ts (the
+  tests). They follow the plan, with these details I settled while writing them:
+
+  - Questions on the session: the session now holds its questions as { id, 
+    topicId }. That lets completion check that every question is rated and
+    return one mastery update per topic from the final ratings.
+  - Error codes: failures return a named code such as invalid_token,
+    invite_expired, candidate_cannot_interview or unrated_questions instead of
+    free text, so tests and later routes can check for them exactly.
+  - Stub helper: every stub calls one notImplemented(...args) helper, which
+    keeps ESLint from flagging unused parameters.
+  - Test token source: the token tests pass in a fake random-bytes function to
+    check that it asks for exactly 32 bytes. Two other tests use the real
+    crypto.randomBytes to check the format and that two tokens differ.
+  - No mutation: each function that changes a session returns a new one, and a
+    test for each checks the input is left unchanged.
+  - Revocation: the tests cover the whole path you flagged. After revocation the
+    old link returns no_invite, the former interviewer loses access to a
+    completed session too, and a new interviewer can join with a fresh link.
+
+  One behaviour is left out on purpose. If the interviewer opens the same invite
+  link again, the current code rejects it as interviewer_already_joined. I
+  didn't make that case succeed because we never agreed on it; a later route can
+  check access first with canViewSession.
+
+  Please commit the red phase:
+
+  git add lib/rules/peer-mock.ts lib/rules/peer-mock.test.ts
+  git commit -m "test: add failing Peer Mock access rule tests (#15)"
+
+  Then tell me to start Step 3 (Green).
+
+⏺ Ran 1 stop hook (ctrl+o to expand)
+  ⎿  Stop hook reported a problem
+     [node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-on-stop.mjs"]: Unit tests fail. Fix them before finishing:
+          49|   throw new Error('not implemented')
+            |         ^
+          50| }
+          51|
+      ❯ revokeInterviewer lib/rules/peer-mock.ts:115:10
+      ❯ lib/rules/peer-mock.test.ts:435:30
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[55/57]⎯
+
+      FAIL  lib/rules/peer-mock.test.ts > revokeInterviewer > lets a new interviewer join with a fresh invite after revocation
+     Error: not implemented
+      ❯ notImplemented lib/rules/peer-mock.ts:49:9
+          47| function notImplemented(...args: unknown[]): never {
+          48|   void args
+          49|   throw new Error('not implemented')
+            |         ^
+          50| }
+          51|
+      ❯ revokeInterviewer lib/rules/peer-mock.ts:115:10
+      ❯ lib/rules/peer-mock.test.ts:442:28
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[56/57]⎯
+
+      FAIL  lib/rules/peer-mock.test.ts > toMasteryOutcome > maps correct 1:1 to §5.2
+      FAIL  lib/rules/peer-mock.test.ts > toMasteryOutcome > maps partial 1:1 to §5.2
+      FAIL  lib/rules/peer-mock.test.ts > toMasteryOutcome > maps incorrect 1:1 to §5.2
+     Error: not implemented
+      ❯ notImplemented lib/rules/peer-mock.ts:49:9
+          47| function notImplemented(...args: unknown[]): never {
+          48|   void args
+          49|   throw new Error('not implemented')
+            |         ^
+          50| }
+          51|
+      ❯ toMasteryOutcome lib/rules/peer-mock.ts:119:10
+      ❯ lib/rules/peer-mock.test.ts:451:12
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[57/57]⎯
+
+⏺ The test-on-stop hook is blocking the session from finishing because the tests
+  fail. That's expected here: in this phase the 75 tests are meant to fail on
+  the not implemented stubs. You asked me to stop after Red so you can commit,
+  so I haven't implemented anything to quiet the hook.
+
+  Commit the red phase:
+
+  git add lib/rules/peer-mock.ts lib/rules/peer-mock.test.ts
+  git commit -m "test: add failing Peer Mock access rule tests (#15)"
+
+  Then tell me to start Step 3 (Green), and the hook will pass once that phase
+  is done. A red phase will always trip this hook. One option is to have it skip
+  a test file that has no matching implementation yet; tell me if you want that
+  change.
+
+✻ Crunched for 1m 45s · done 18:22
+
+!  git add lib/rules/peer-mock.ts lib/rules/peer-mock.test.ts && git commit -m  
+  "test: add failing Peer Mock access rule tests (#15)"                         
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/peer-mock-rules a338318] test: add failing Peer Mock access rule
+     … +4 lines (ctrl+o to expand)
+
+⏺ The red phase is committed as a338318 on feat/peer-mock-rules.
+
+  The commit printed a warning that gitleaks isn't installed, so the pre-commit
+  secret scan didn't run on your machine. CI will still scan for secrets, but
+  brew install gitleaks turns the local check on.
+
+  Should I start Step 3 (Green)? That means writing just enough code in
+  lib/rules/peer-mock.ts for all 75 tests to pass, without changing any tests.
+
+✻ Brewed for 4s · done 18:23
+
+❯ Red commit is done (leave the stop hook unchanged). Proceed to Step 3         
+  (Green): implement minimal code in lib/rules/peer-mock.ts so all 75 new tests 
+  pass without modifying the tests, run npm test, then stop so we can make the  
+  Green commit.                                                                 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Step 3 (Green) is done. npm test passes all 176 tests, including the 75 new
+  ones, and typecheck and ESLint are clean. I didn't touch the tests or the stop
+  hook; the only file changed is lib/rules/peer-mock.ts.
+
+  The code works like this:
+
+  - Join checks: joinSession checks in this order: completed session, no invite,
+    candidate trying to join, interviewer already joined, wrong token, expired
+    invite. The order is what makes a revoked interviewer get no_invite.
+  - Token check: tokens are compared with crypto.timingSafeEqual after a length
+    check. This is one line beyond the strict minimum, because a plain
+    comparison would leak timing information on a secret.
+  - No mutation: every function that changes a session returns a new copy.
+  - Mastery: completeSession builds the mastery updates from the final ratings
+    in question order. It fails with unrated_questions if any question has no
+    rating.
+
+  One thing I'd fix in the refactor step: ratings is a plain object, so a
+  question whose id is constructor would look already rated in completeSession.
+  Real question ids won't be named that, but a Map would close the hole.
+
+  Commit the green phase:
+
+  git add lib/rules/peer-mock.ts
+  git commit -m "feat: implement Peer Mock access rules (#15)"
+
+  Then tell me to start Step 4 (Refactor).
+
+✻ Baked for 32s · done 18:24
+
+!  git add lib/rules/peer-mock.ts && git commit -m "feat: implement Peer Mock   
+  access rules (#15)"                                                           
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/peer-mock-rules 6f2d8c4] feat: implement Peer Mock access rules
+     … +2 lines (ctrl+o to expand)
+⏺ The green phase is committed as 6f2d8c4, on top of the red commit a338318.
+
+  Should I start Step 4 (Refactor)? Here's what I'd do, with no change in
+  behaviour and no changes to the tests:
+
+  - Ratings lookup: check for a rating with Object.hasOwn instead of a plain
+    property read, so a question id like constructor can't look already rated.
+  - Mastery type: use one shared type for the mastery outcome, so swapping in
+    MasteryOutcome from lib/rules/mastery.ts is a one-line change once that
+    branch merges.
+  - Checks: run npm test, npm run lint and npm run typecheck at the end.
+
+  Then I'll stop so you can make the refactor: commit.
+
+✻ Brewed for 3s · done 18:25
+
+❯ Green commit is done. Proceed to Step 4 (Refactor): clean up                  
+  lib/rules/peer-mock.ts (use Object.hasOwn for ratings lookup so prototype     
+  keys like constructor cannot spoof a rating while keeping the plain-object    
+  type compatible with existing tests), run npm test, npm run lint, npm run     
+  format:check, and npm run typecheck, then stop so we can make the Refactor    
+  commit.                                                                       
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Update(lib/rules/peer-mock.ts)
+  ⎿  Added 9 lines, removed 6 lines
+      147  ): PeerMockResult<{ session: PeerMockSession; masteryUpdates:
+           MasteryUpdate[] }> {
+      148    if (!isInterviewer(session, userId)) return fail('not_interv
+           iewer')
+      149    if (session.status === 'completed') return fail('session_com
+           pleted')
+      150 -  const masteryUpdates: MasteryUpdate[] = []                  
+      151 -  for (const question of session.questions) {                 
+      152 -    const entry = session.ratings[question.id]                
+      153 -    if (!entry) return fail('unrated_questions')              
+      154 -    masteryUpdates.push({ topicId: question.topicId, outcome: 
+          -toMasteryOutcome(entry.rating) })                             
+      155 -  }                                                           
+      150 +  // Object.hasOwn ignores inherited keys, so a question id li
+          +ke "constructor"                                              
+      151 +  // cannot look rated through Object.prototype.              
+      152 +  const isRated = (question: PeerMockQuestion) => Object.hasOw
+          +n(session.ratings, question.id)                               
+      153 +  if (!session.questions.every(isRated)) return fail('unrated_
+          +questions')                                                   
+      154 +                                                              
+      155 +  const masteryUpdates = session.questions.map((question) => (
+          +{                                                             
+      156 +    topicId: question.topicId,                                
+      157 +    outcome: toMasteryOutcome(session.ratings[question.id].rat
+          +ing),                                                         
+      158 +  }))                                                         
+      159    return { ok: true, session: { ...session, status: 'completed
+           ' }, masteryUpdates }
+      160  }
+      161 
+
+⏺ Update(lib/rules/peer-mock.ts)
+  ⎿  Added 5 lines, removed 1 line
+      36 
+      37  export type PeerMockResult<T> = ({ ok: true } & T) | { ok: fals
+          e; error: PeerMockError }
+      38 
+      39 -export type MasteryUpdate = { topicId: string; outcome: PeerRat
+         -ing }                                                          
+      39 +// Peer ratings map 1:1 onto PRD §5.2 outcomes. Swap this alias
+         + for                                                           
+      40 +// MasteryOutcome from ./mastery once feat/mastery-rules merges
+         +.                                                              
+      41 +export type PeerMasteryOutcome = PeerRating                    
+      42 
+      43 +export type MasteryUpdate = { topicId: string; outcome: PeerMas
+         +teryOutcome }                                                  
+      44 +                                                               
+      45  export type RandomBytes = (size: number) => Uint8Array
+      46 
+      47  export const INVITE_TOKEN_BYTES = 32
+
+⏺ Update(lib/rules/peer-mock.ts)
+  ⎿  Added 1 line, removed 1 line
+      171    return { ok: true, session: { ...session, interviewerId: nul
+           l, invite: null } }
+      172  }
+      173 
+      174 -export function toMasteryOutcome(rating: PeerRating): PeerRati
+          -ng {                                                          
+      174 +export function toMasteryOutcome(rating: PeerRating): PeerMast
+          +eryOutcome {                                                  
+      175    return rating
+      176  }
+
+⏺ Update(lib/rules/peer-mock.ts)
+  ⎿  Added 1 line, removed 1 line
+      112  }
+      113 
+      114  function isInterviewer(session: PeerMockSession, userId: strin
+           g): boolean {
+      115 -  return session.interviewerId !== null && session.interviewer
+          -Id === userId                                                 
+      115 +  return session.interviewerId === userId                     
+      116  }
+      117 
+      118  export function canViewSession(session: PeerMockSession, userI
+           d: string): boolean {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Step 4 (Refactor) is done and every check passes:
+
+  - npm test: all 176 tests pass
+  - npm run lint: no errors
+  - npm run format:check: all files formatted
+  - npm run typecheck: no errors
+
+  Only lib/rules/peer-mock.ts changed. The tests and the stop hook are
+  untouched.
+
+  Changes, with no change in behaviour:
+
+  - Rating check: completeSession now uses Object.hasOwn(session.ratings, 
+    question.id) to check that every question is rated, then builds the mastery
+    updates. ratings is still a plain object, so the existing tests work
+    unchanged. To confirm the fix, I ran a one-off test for a question whose id
+    is constructor and has no rating, and it correctly returned
+    unrated_questions. I deleted that test file afterwards. Before this change,
+    the same case would have completed and produced an update with no outcome.
+  - Mastery type: added a PeerMasteryOutcome type that MasteryUpdate and
+    toMasteryOutcome now share. Once feat/mastery-rules merges, switching to its
+    MasteryOutcome is a one-line change.
+  - Interviewer check: simplified isInterviewer to session.interviewerId === 
+    userId. The extra null check did nothing, because a user id is always a
+    string.
+
+  The prototype-key case has no permanent test. If you want one, it would be a
+  separate test: commit, since this skill doesn't let me edit tests without
+  asking.
+
+  Commit the refactor phase:
+
+  git add lib/rules/peer-mock.ts
+  git commit -m "refactor: guard Peer Mock rating lookup with Object.hasOwn 
+  (#15)"
+
+  After that the TDD cycle for #15 is finished, and /create-pr can draft the
+  pull request.
+
+✻ Crunched for 31s · done 18:26
+
+!  git add -u && git commit -m "refactor: harden Peer Mock rating lookups and   
+  simplify checks (#15)"                                                        
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will still
+     scan for secrets.
+     [feat/peer-mock-rules 5eaaf98] refactor: harden Peer Mock rating lookups
+     and simplify checks (#15)
+      1 file changed, 16 insertions(+), 9 deletions(-)
+
+⏺ The TDD cycle for #15 is finished: feat/peer-mock-rules now has three commits
+  on top of main, and all 176 tests passed after the final change.
+
+  1. a338318 test: added the failing tests.
+  2. 6f2d8c4 feat: implemented the Peer Mock access rules.
+  3. 5eaaf98 refactor: hardened the rating lookup and simplified the checks.
+
+  Still to do:
+
+  - Pull request: run /create-pr to draft it with the AI Disclosure block. It
+    needs a C.L.E.A.R. review from a teammate before it merges, and it shouldn't
+    go straight to main.
+  - Prototype-key test: if you want the constructor case covered permanently, I
+    can add it as a separate test: commit.
+  - After feat/mastery-rules merges: swap PeerMasteryOutcome for its
+    MasteryOutcome and pass the returned updates through applyOutcome.
+  - Next slice, once Prisma and sign-in merge: saving sessions to the database,
+    the API routes and the UI. Those routes must still check access on the
+    server for every request (security.md A01).
+
+✻ Sautéed for 4s · done 18:27
