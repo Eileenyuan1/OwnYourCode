@@ -48,3 +48,6 @@ next-env.d.ts
 /test-results
 /blob-report
 /playwright/.cache
+
+# claude code worktrees (other checkouts of this repo)
+/.claude/worktrees/
