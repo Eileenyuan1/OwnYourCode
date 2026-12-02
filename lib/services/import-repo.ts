@@ -24,11 +24,28 @@ export type ImportRepoForUserResult =
 
 /** Imports a repo for one user, or reuses the one they already saved (#10). */
 export async function importRepoForUser(
-  _userId: string,
-  _url: string,
-  _deps: ImportRepoForUserDeps,
+  userId: string,
+  url: string,
+  deps: ImportRepoForUserDeps,
 ): Promise<ImportRepoForUserResult> {
-  throw new Error('not implemented')
+  const parsed = parseGitHubUrl(url)
+  if (!parsed.ok) return { ok: false, error: parsed.error }
+
+  // GitHub owner and repo names are case insensitive, so the saved key is lowercased.
+  const owner = parsed.owner.toLowerCase()
+  const name = parsed.repo.toLowerCase()
+
+  const existing = await deps.repos.findForUser(userId, owner, name)
+  if (existing) return { ok: true, reused: true, repo: existing }
+
+  const tree = await deps.fetchRepoTree(owner, name)
+  if (!tree.ok) return { ok: false, error: tree.error }
+
+  const filtered = filterRepoFiles(tree.files)
+  if (!filtered.ok) return { ok: false, error: filtered.error }
+
+  const repo = await deps.repos.create(userId, owner, name, filtered.files)
+  return { ok: true, reused: false, repo }
 }
 
 export async function importRepo(url: string, deps: ImportRepoDeps): Promise<ImportRepoResult> {
