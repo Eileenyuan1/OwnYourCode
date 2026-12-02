@@ -17,7 +17,7 @@ export async function importRepoAction(
     console.warn('access denied: importRepoAction without a session')
     return { status: 'error', error: 'Please sign in to import a repo.' }
   }
-  // TODO: apply a per user rate limit before calling GitHub.
+  // TODO(#26): apply a per user rate limit before calling GitHub.
 
   const url = formData.get('url')
   if (typeof url !== 'string' || url.trim() === '') {
