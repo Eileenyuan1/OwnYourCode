@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useActionState } from 'react'
 import { importRepoAction } from './actions'
 import { initialImportState } from './import-state'
@@ -48,6 +49,12 @@ export function ImportForm() {
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 {state.files.length} {state.files.length === 1 ? 'file' : 'files'} kept
               </p>
+              <Link
+                href={`/repos/${state.repoId}`}
+                className="mt-2 inline-block text-sm font-medium underline underline-offset-4"
+              >
+                Open knowledge map
+              </Link>
               {state.reused && (
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">
                   Already imported. Showing your saved files.
