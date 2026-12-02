@@ -77,3 +77,6 @@ export function searchCode(repo: RepoSnapshot, query: string): ToolResult {
   if (total > matches.length) matches.push(`[${total - matches.length} more matches not shown]`)
   return ok(matches.join('\n'))
 }
+
+export const MAX_LINE_CHARS = 300
+export const MAX_OUTPUT_CHARS = 20_000

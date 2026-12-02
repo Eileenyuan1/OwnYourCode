@@ -88,3 +88,6 @@ export async function runRepoAgent({ task, prompt, repo }: RepoAgentRequest): Pr
   }
   return message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
+
+export class ClaudeIncompleteError extends Error {}
+export class ClaudeUnavailableError extends Error {}

@@ -22,6 +22,11 @@ describe('parseCitation', () => {
     '/abs/path.ts',
     '../outside.ts',
     'src/../secret.ts',
+    'src\\win.ts',
+    'C:/win.ts',
+    'src//double.ts',
+    './src/a.ts',
+    'src/\u0000.ts',
   ])('rejects %j', (text) => {
     expect(parseCitation(text)).toBeNull()
   })
