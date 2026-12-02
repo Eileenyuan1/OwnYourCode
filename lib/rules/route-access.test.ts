@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { getSignInRedirect } from './route-access'
 
 describe('getSignInRedirect', () => {
-  describe('sends signed out users on protected pages to sign in', () => {
+  describe('sends signed out users on every non-public page to sign in (protected by default)', () => {
     it.each([
+      ['/importer', '', '/api/auth/signin?callbackUrl=%2Fimporter'],
+      ['/mastery', '', '/api/auth/signin?callbackUrl=%2Fmastery'],
       ['/import', '', '/api/auth/signin?callbackUrl=%2Fimport'],
       ['/import/', '', '/api/auth/signin?callbackUrl=%2Fimport%2F'],
       ['/repos/abc', '', '/api/auth/signin?callbackUrl=%2Frepos%2Fabc'],
@@ -15,12 +17,9 @@ describe('getSignInRedirect', () => {
   })
 
   describe('lets signed out users open public pages', () => {
-    it.each(['/', '/api/auth/signin', '/api/auth/callback/github', '/importer', '/repository'])(
-      '%s',
-      (pathname) => {
-        expect(getSignInRedirect(pathname, '', false)).toBeNull()
-      },
-    )
+    it.each(['/', '/api/auth/signin', '/api/auth/callback/github'])('%s', (pathname) => {
+      expect(getSignInRedirect(pathname, '', false)).toBeNull()
+    })
   })
 
   describe('lets signed in users open every page', () => {
