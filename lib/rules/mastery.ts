@@ -14,15 +14,23 @@ const DELTAS: Record<MasteryOutcome, number> = {
   incorrect: -10,
 }
 
+const MIN_SCORE = 0
+const MAX_SCORE = 100
+const WEAK_THRESHOLD = 40
+
 export function applyOutcome(mastery: Mastery, outcome: MasteryOutcome): Mastery {
-  const score = Math.min(100, Math.max(0, mastery.score + DELTAS[outcome]))
+  const score = Math.min(MAX_SCORE, Math.max(MIN_SCORE, mastery.score + DELTAS[outcome]))
   return { score, attempts: mastery.attempts + 1 }
 }
 
 export function isWeak(mastery: Mastery): boolean {
-  return mastery.attempts >= 1 && mastery.score < 40
+  return mastery.attempts > 0 && mastery.score < WEAK_THRESHOLD
 }
 
+// filter() returns a copy, so sorting never mutates the caller's array.
+// Array.prototype.sort is stable (ES2019+), so equal scores keep input order.
 export function recommendWeakTopics<T extends { mastery: Mastery }>(topics: T[]): T[] {
-  return topics.filter((t) => isWeak(t.mastery)).sort((a, b) => a.mastery.score - b.mastery.score)
+  return topics
+    .filter((topic) => isWeak(topic.mastery))
+    .sort((a, b) => a.mastery.score - b.mastery.score)
 }
