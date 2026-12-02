@@ -36,7 +36,11 @@ export type PeerMockError =
 
 export type PeerMockResult<T> = ({ ok: true } & T) | { ok: false; error: PeerMockError }
 
-export type MasteryUpdate = { topicId: string; outcome: PeerRating }
+// Peer ratings map 1:1 onto PRD §5.2 outcomes. Swap this alias for
+// MasteryOutcome from ./mastery once feat/mastery-rules merges.
+export type PeerMasteryOutcome = PeerRating
+
+export type MasteryUpdate = { topicId: string; outcome: PeerMasteryOutcome }
 
 export type RandomBytes = (size: number) => Uint8Array
 
@@ -108,7 +112,7 @@ export function joinSession(
 }
 
 function isInterviewer(session: PeerMockSession, userId: string): boolean {
-  return session.interviewerId !== null && session.interviewerId === userId
+  return session.interviewerId === userId
 }
 
 export function canViewSession(session: PeerMockSession, userId: string): boolean {
@@ -147,12 +151,15 @@ export function completeSession(
 ): PeerMockResult<{ session: PeerMockSession; masteryUpdates: MasteryUpdate[] }> {
   if (!isInterviewer(session, userId)) return fail('not_interviewer')
   if (session.status === 'completed') return fail('session_completed')
-  const masteryUpdates: MasteryUpdate[] = []
-  for (const question of session.questions) {
-    const entry = session.ratings[question.id]
-    if (!entry) return fail('unrated_questions')
-    masteryUpdates.push({ topicId: question.topicId, outcome: toMasteryOutcome(entry.rating) })
-  }
+  // Object.hasOwn ignores inherited keys, so a question id like "constructor"
+  // cannot look rated through Object.prototype.
+  const isRated = (question: PeerMockQuestion) => Object.hasOwn(session.ratings, question.id)
+  if (!session.questions.every(isRated)) return fail('unrated_questions')
+
+  const masteryUpdates = session.questions.map((question) => ({
+    topicId: question.topicId,
+    outcome: toMasteryOutcome(session.ratings[question.id].rating),
+  }))
   return { ok: true, session: { ...session, status: 'completed' }, masteryUpdates }
 }
 
@@ -164,6 +171,6 @@ export function revokeInterviewer(
   return { ok: true, session: { ...session, interviewerId: null, invite: null } }
 }
 
-export function toMasteryOutcome(rating: PeerRating): PeerRating {
+export function toMasteryOutcome(rating: PeerRating): PeerMasteryOutcome {
   return rating
 }
