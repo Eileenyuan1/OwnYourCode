@@ -89,7 +89,7 @@ describe('checkKnowledgeMap', () => {
   })
 
   it('reports every problem at once so one regeneration can fix them all', () => {
-    const draft = [topic(1, { title: '', citations: [] }), ...topics(3).slice(1)]
+    const draft = [topic(1, { title: '', summary: '', citations: [] }), ...topics(4).slice(1)]
 
     expect(errorsOf(draft)).toHaveLength(3)
   })
