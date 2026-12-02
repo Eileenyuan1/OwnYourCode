@@ -74,6 +74,9 @@ describe('ImportForm', () => {
     expect(await screen.findByText('owner/repo')).toBeTruthy()
     expect(screen.getByText(/2 files kept/i)).toBeTruthy()
     expect(screen.queryByText(/already imported/i)).toBeNull()
+    expect(screen.getByRole('link', { name: /open knowledge map/i }).getAttribute('href')).toMatch(
+      /^\/repos\/.+/,
+    )
     const items = screen.getAllByRole('listitem').map((li) => li.textContent)
     expect(items).toEqual(['README.md512 B', 'src/index.ts2.0 KB'])
   })

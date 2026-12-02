@@ -1,4 +1,4 @@
-import { parseCitation, type Citation, type RepoFileIndex } from './citations'
+import { citationProblem, parseCitation, type Citation, type RepoFileIndex } from './citations'
 
 /** A topic as the model proposes it: citations are raw `path:start-end` strings. */
 export type DraftTopic = { title: string; summary: string; citations: string[] }
@@ -11,15 +11,6 @@ export type KnowledgeMapCheck =
 
 export const MIN_TOPICS = 4
 export const MAX_TOPICS = 8
-
-function citationProblem(text: string, files: RepoFileIndex): string | null {
-  const citation = parseCitation(text)
-  if (!citation) return 'malformed citation'
-  const lineCount = files.get(citation.path)
-  if (lineCount === undefined) return 'file is not in the repo'
-  if ((citation.endLine ?? 0) > lineCount) return 'line range is past the end of the file'
-  return null
-}
 
 /**
  * PRD F3: 4 to 8 topics, each with a title, a summary, and at least one valid citation.

@@ -1,32 +1,19 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
-import { PrismaPGlite } from 'pglite-prisma-adapter'
+import type { PGlite } from '@electric-sql/pglite'
+import { createTestDb } from './test-db'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PrismaClient } from '@/lib/generated/prisma/client'
+import type { PrismaClient } from '@/lib/generated/prisma/client'
 import type { RepoFile } from '@/lib/rules/repo-import'
 import { createRepoStore, lazyRepoStore, type DbRepoStore } from './repos'
-
-// Real SQL on an in process Postgres, with the committed migrations applied in order.
-const migrationsDir = join(process.cwd(), 'prisma', 'migrations')
-
-function migrationSql(): string[] {
-  return readdirSync(migrationsDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()
-    .map((name) => readFileSync(join(migrationsDir, name, 'migration.sql'), 'utf8'))
-}
 
 let pg: PGlite
 let db: PrismaClient
 let store: DbRepoStore
 
 beforeAll(async () => {
-  pg = new PGlite()
-  for (const sql of migrationSql()) await pg.exec(sql)
-  db = new PrismaClient({ adapter: new PrismaPGlite(pg) })
+  const testDb = await createTestDb()
+  pg = testDb.pg
+  db = testDb.db
   store = createRepoStore(db)
 })
 
