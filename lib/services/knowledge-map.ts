@@ -32,20 +32,41 @@ export type KnowledgeMapView =
 export type CreateKnowledgeMapResult =
   { ok: true; topics: KnowledgeTopic[] } | { ok: false; error: string }
 
+const NOT_FOUND = 'Repo not found.'
+
 /** The repo and its saved map, if the repo belongs to this user (A01). Never calls Claude. */
 export async function getKnowledgeMap(
-  _userId: string,
-  _repoId: string,
-  _deps: Pick<KnowledgeMapDeps, 'repos' | 'maps'>,
+  userId: string,
+  repoId: string,
+  deps: Pick<KnowledgeMapDeps, 'repos' | 'maps'>,
 ): Promise<KnowledgeMapView> {
-  throw new Error('not implemented')
+  const repo = await deps.repos.getByIdForUser(userId, repoId)
+  if (!repo) return { ok: false, error: NOT_FOUND }
+  return { ok: true, repo, topics: await deps.maps.findTopics(repo.id) }
 }
 
 /** PRD F3: generates the map once per repo and reuses the saved one afterwards. */
 export async function createKnowledgeMap(
-  _userId: string,
-  _repoId: string,
-  _deps: KnowledgeMapDeps,
+  userId: string,
+  repoId: string,
+  deps: KnowledgeMapDeps,
 ): Promise<CreateKnowledgeMapResult> {
-  throw new Error('not implemented')
+  const repo = await deps.repos.getByIdForUser(userId, repoId)
+  if (!repo) return { ok: false, error: NOT_FOUND }
+
+  const saved = await deps.maps.findTopics(repo.id)
+  if (saved) return { ok: true, topics: saved }
+
+  let contents = await deps.maps.getFileContents(repo.id)
+  if (contents.size === 0) {
+    const paths = repo.files.map((file) => file.path)
+    const download = await deps.fetchFileContents(repo.owner, repo.name, paths)
+    if (!download.ok) return download
+    contents = download.repo
+    await deps.maps.saveFileContents(repo.id, contents)
+  }
+
+  const generated = await deps.generate(contents)
+  if (!generated.ok) return generated
+  return { ok: true, topics: await deps.maps.saveTopics(repo.id, generated.topics) }
 }
