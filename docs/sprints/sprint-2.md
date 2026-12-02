@@ -1,7 +1,7 @@
 # Sprint 2
 
 **Dates:** 1 to 7 December 2026
-**Status:** In progress.
+**Status:** In progress (notes as of 2 Dec).
 **Board:** [OwnYourCode project](https://github.com/users/Eileenyuan1/projects/2)
 **Goal:** Ship the Project 3 tooling, GitHub sign-in, and the AI groundwork, so Sprint 3 can build the AI features on a saved repo.
 
@@ -38,20 +38,34 @@ Every PR gets a C.L.E.A.R. review from the teammate (`/review-pr`) and from the 
 
 ## Retrospective
 
-Write it when the sprint's PRs are merged.
+**Went well**
+- Teammate C.L.E.A.R. reviews caught real bugs: a user id that changed on every sign in (#19), unbounded tool output (#22), model text echoed into a trusted prompt (#24).
+- Red then green commits kept each PR easy to review.
+- Worktrees let us build mastery, Peer Mock and Prisma in parallel.
+
+**Did not go well**
+- Too many stacked PRs at once; reviews queued up.
+- iCloud Desktop sync created duplicate files, and worktree tests leaked into the main checkout's Stop hook.
+- The Claude review workflow took several tries (GitHub App, token).
+- Uneven load: Eileen had about twice RipZou's commits.
+
+**Change for Sprint 3**
+- At most 2 open PRs per person.
+- Move the repo out of iCloud.
+- RipZou takes #14; rate limit (#26) lands before new AI features.
 
 ## Standups
 
-Paste real messages here. Three per person.
+Written from our chat and the PR history.
 
 ### Eileen
 
-- 
-- 
-- 
+- **1 Dec** Done: tooling and CI (#18), sign-in red and green (#19). Next: AI foundation, home page. Blockers: Claude review needed the GitHub App and a token.
+- **2 Dec** Done: fixed review findings on #19, #22, #24; merged #19, #22 to #24. Next: review #25, #30; knowledge map page. Blockers: map page waits for the database (#10).
+- **2 Dec** Done: reviewed #25, #30, #32; opened the map page (#35). Next: Learn mode (#13). Blockers: none.
 
 ### RipZou
 
-- 
-- 
-- 
+- **1 Dec** Done: C.L.E.A.R. review of #18; mastery rules with TDD in a worktree (#25). Next: Peer Mock rules. Blockers: none.
+- **2 Dec** Done: reviewed #19, #22 to #24 (found the unstable user id); Peer Mock rules (#30). Next: Prisma (#10). Blockers: Gitleaks flagged a test token.
+- **2 Dec** Done: Prisma save and reuse (#32); reviewed #28, #29, #31. Next: Peer Mock pages (#15), AI mock (#14). Blockers: none.
