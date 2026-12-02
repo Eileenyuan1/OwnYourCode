@@ -1,4 +1,4 @@
-import { randomBytes as nodeRandomBytes } from 'node:crypto'
+import { randomBytes as nodeRandomBytes, timingSafeEqual } from 'node:crypto'
 
 export type PeerMockStatus = 'not_started' | 'in_progress' | 'completed'
 
@@ -44,9 +44,14 @@ export const INVITE_TOKEN_BYTES = 32
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-function notImplemented(...args: unknown[]): never {
-  void args
-  throw new Error('not implemented')
+function fail(error: PeerMockError): { ok: false; error: PeerMockError } {
+  return { ok: false, error }
+}
+
+function tokensMatch(expected: string, actual: string): boolean {
+  const a = Buffer.from(expected)
+  const b = Buffer.from(actual)
+  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 export function createPeerMockSession(
@@ -54,7 +59,18 @@ export function createPeerMockSession(
   repoOwnerId: string,
   questions: PeerMockQuestion[],
 ): PeerMockResult<{ session: PeerMockSession }> {
-  return notImplemented(userId, repoOwnerId, questions)
+  if (userId !== repoOwnerId) return fail('not_candidate')
+  return {
+    ok: true,
+    session: {
+      candidateId: userId,
+      interviewerId: null,
+      status: 'not_started',
+      invite: null,
+      questions,
+      ratings: {},
+    },
+  }
 }
 
 export function createInvite(
@@ -63,11 +79,17 @@ export function createInvite(
   now: Date,
   randomBytes: RandomBytes = nodeRandomBytes,
 ): PeerMockResult<{ session: PeerMockSession; invite: Invite }> {
-  return notImplemented(session, userId, now, randomBytes)
+  if (userId !== session.candidateId) return fail('not_candidate')
+  if (session.status === 'completed') return fail('session_completed')
+  const invite: Invite = {
+    token: Buffer.from(randomBytes(INVITE_TOKEN_BYTES)).toString('hex'),
+    expiresAt: new Date(now.getTime() + INVITE_TTL_MS),
+  }
+  return { ok: true, session: { ...session, invite }, invite }
 }
 
 export function isInviteExpired(invite: Invite, now: Date): boolean {
-  return notImplemented(invite, now)
+  return now.getTime() >= invite.expiresAt.getTime()
 }
 
 export function joinSession(
@@ -76,19 +98,30 @@ export function joinSession(
   token: string,
   now: Date,
 ): PeerMockResult<{ session: PeerMockSession }> {
-  return notImplemented(session, userId, token, now)
+  if (session.status === 'completed') return fail('session_completed')
+  if (!session.invite) return fail('no_invite')
+  if (userId === session.candidateId) return fail('candidate_cannot_interview')
+  if (session.interviewerId !== null) return fail('interviewer_already_joined')
+  if (!tokensMatch(session.invite.token, token)) return fail('invalid_token')
+  if (isInviteExpired(session.invite, now)) return fail('invite_expired')
+  return { ok: true, session: { ...session, interviewerId: userId, status: 'in_progress' } }
+}
+
+function isInterviewer(session: PeerMockSession, userId: string): boolean {
+  return session.interviewerId !== null && session.interviewerId === userId
 }
 
 export function canViewSession(session: PeerMockSession, userId: string): boolean {
-  return notImplemented(session, userId)
+  return userId === session.candidateId || isInterviewer(session, userId)
 }
 
 export function canSeeReferenceAnswers(session: PeerMockSession, userId: string): boolean {
-  return notImplemented(session, userId)
+  if (isInterviewer(session, userId)) return true
+  return userId === session.candidateId && session.status === 'completed'
 }
 
 export function canViewMastery(userId: string, ownerId: string): boolean {
-  return notImplemented(userId, ownerId)
+  return userId === ownerId
 }
 
 export function rateAnswer(
@@ -98,23 +131,39 @@ export function rateAnswer(
   rating: PeerRating,
   note?: string,
 ): PeerMockResult<{ session: PeerMockSession }> {
-  return notImplemented(session, userId, questionId, rating, note)
+  if (!isInterviewer(session, userId)) return fail('not_interviewer')
+  if (session.status === 'completed') return fail('session_completed')
+  if (!session.questions.some((question) => question.id === questionId)) {
+    return fail('unknown_question')
+  }
+  if (!PEER_RATINGS.includes(rating)) return fail('invalid_rating')
+  const entry: PeerMockAnswerRating = note === undefined ? { rating } : { rating, note }
+  return { ok: true, session: { ...session, ratings: { ...session.ratings, [questionId]: entry } } }
 }
 
 export function completeSession(
   session: PeerMockSession,
   userId: string,
 ): PeerMockResult<{ session: PeerMockSession; masteryUpdates: MasteryUpdate[] }> {
-  return notImplemented(session, userId)
+  if (!isInterviewer(session, userId)) return fail('not_interviewer')
+  if (session.status === 'completed') return fail('session_completed')
+  const masteryUpdates: MasteryUpdate[] = []
+  for (const question of session.questions) {
+    const entry = session.ratings[question.id]
+    if (!entry) return fail('unrated_questions')
+    masteryUpdates.push({ topicId: question.topicId, outcome: toMasteryOutcome(entry.rating) })
+  }
+  return { ok: true, session: { ...session, status: 'completed' }, masteryUpdates }
 }
 
 export function revokeInterviewer(
   session: PeerMockSession,
   userId: string,
 ): PeerMockResult<{ session: PeerMockSession }> {
-  return notImplemented(session, userId)
+  if (userId !== session.candidateId) return fail('not_candidate')
+  return { ok: true, session: { ...session, interviewerId: null, invite: null } }
 }
 
 export function toMasteryOutcome(rating: PeerRating): PeerRating {
-  return notImplemented(rating)
+  return rating
 }
