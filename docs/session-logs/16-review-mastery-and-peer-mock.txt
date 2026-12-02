@@ -1,0 +1,147 @@
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Opus 5.5 · Claude Enterprise
+ ▝▝   ▝▝   ~/Desktop/NEU/GitHub/ownyourcode
+
+
+❯ /review-pr feat/mastery-rules                                                 
+
+  Made 1 scratchpad edit +25, ran 4 shell commands (ctrl+o to expand)
+
+⏺ My verdict on PR #25 (feat/mastery-rules, by RipZou) is Approve. I found
+  nothing blocking, and all CI checks are green.
+
+  The review is saved at:
+  <scratchpad>/review-pr-25.md
+
+  - Context: No findings. The code follows the CLAUDE.md conventions, and the
+    red, green and refactor steps are in separate commits.
+  - Logic: All the PRD §5.2 rules are implemented correctly. Counting attempts
+    separately from the score is how the code tells "not started" at 0 apart
+    from "failed down to 0".
+    - nit lib/rules/mastery.ts:6: INITIAL_MASTERY is a shared object that
+      callers can change. Wrapping it in Object.freeze or typing it as
+      Readonly<Mastery> would prevent that.
+    - question lib/rules/mastery.ts:1: AI Mock verdicts and Peer Mock ratings
+      share one type. Should they stay merged, or get separate narrower types?
+      This can wait until F5 and F7 use it.
+  - Evidence: No findings. The tests cover every outcome, both clamp edges, the
+    39/40 boundary, 0 with and without attempts, stable ordering and no
+    mutation.
+  - Architecture: No findings, and no new dependencies. "Part of #12" is
+    accurate because "Learn mode recommends weak topics" is still open.
+  - Risk: No findings. The code has no I/O, routes or AI calls, so I didn't run
+    the security-reviewer agent. The session log has no emails, tokens or home
+    paths.
+
+  The session log quotes an em dash from the original prompt. I left it out of
+  the review because changing a verbatim log would make it inaccurate.
+
+✻ Cooked for 37s · done 7:16 PM
+
+❯ /export                                                                       
+  ⎿  Conversation exported to: 2026-12-01-191733-command-messagereview-prcommand-message.txt
+
+❯ /review-pr feat/peer-mock-rules                                               
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ security-reviewer(Security review peer-mock rules)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ Reviewing PR #30 (Peer Mock rules); a security-reviewer agent is running in
+  parallel while I check existing result-type conventions.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Result types match the existing { ok, error } pattern. I'm waiting on the
+  security-reviewer agent before writing up.
+
+✻ Baked for 40s · done 7:18 PM
+
+› Message from security-reviewer
+  I found no Critical or High issues on `origin/feat/peer-mock-rules`. The §5.4
+  and A02 rules hold. I did not run the tests or `npm audit`.
+
+  **What holds**
+  - **Roles:**
+    - Only the candidate can create, invite or revoke.
+    - Only the interviewer can rate or complete.
+    - The candidate cannot be their own interviewer, and later joins are
+  rejected.
+    - Completed sessions are read-only.
+  - **Reference answers:** hidden from the candidate until completion.
+  - **Revoke:** cuts access immediately, clears the invite and discards ratings
+  made before completion.
+  - **Invite tokens:** `randomBytes(32)`, 7 day expiry (expired exactly at
+  `expiresAt`), compared with `timingSafeEqual`.
+  - **Join order:** the token is checked before session state is revealed.
+  - **Safety:** inputs are never mutated, and `Object.hasOwn` blocks
+  prototype-key ratings.
+
+  **Low**
+  1. `lib/rules/peer-mock.ts:93-95`: if `expiresAt` is an Invalid Date (e.g. a
+  bad DB value), `now >= NaN` is false, so the invite never expires. Fix: return
+  true when `Number.isNaN(invite.expiresAt.getTime())`.
+  2. `lib/rules/peer-mock.ts:154-156`: a session with zero questions passes
+  `every()` and completes with no ratings. Fix: reject empty `questions` in
+  `createPeerMockSession` or `completeSession`.
+  3. `lib/rules/peer-mock.ts:86-89`: the raw token is stored on the session, so
+  a DB read leak would expose working invite links. Fix: when persisting, store
+  a SHA-256 hash and compare hashes.
+  4. `lib/rules/peer-mock.ts:107`: before the token check, a wrong-token caller
+  gets `no_invite`, which reveals that the invite was revoked or never made.
+  Fix: return `invalid_token` for both.
+  5. `lib/rules/peer-mock.ts:137`: `note` has no length limit. Fix: cap it here
+  or in the future route.
+  6. `.gitleaksignore:2`: the fingerprint is tied to commit `0624138`. A squash
+  or rebase changes the SHA, and CI Gitleaks will fail. The flagged value is a
+  random token from a test run, not a real secret. Fix: replace the 64-hex value
+  at `docs/session-logs/15-worktree-tdd-peer-mock.txt:862` with `<redacted>`
+  and drop the ignore. A merge commit is fine as is.
+
+  **Session log**
+  - No real secrets, emails or API keys.
+  - Home paths appear only as `~/ownyourcode-*`, not absolute.
+  - The GitHub handle `Eileenyuan1` appears, which is public and acceptable.
+
+  Files:
+  `lib/rules/peer-mock.ts`,
+  `.gitleaksignore`
+
+  Made 1 scratchpad edit +34 (ctrl+o to expand)
+
+⏺ Agent "Security review peer-mock rules" finished · 27s
+
+⏺ My verdict on PR #30 (feat/peer-mock-rules, by RipZou) is Approve. Nothing is
+  blocking: there's one question and a few small fixes to suggest. All CI checks
+  pass, and the security-reviewer agent found nothing Critical or High.
+
+  The review is saved at:
+  <scratchpad>/review-pr-30.md
+
+  - Context: No findings. The code follows the conventions and its result types
+    match the existing rules files.
+  - Logic: All 8 acceptance criteria in #15 are covered at the rules level.
+    - question peer-mock.ts:177: revoking the interviewer moves the session from
+      in_progress back to not_started, which PRD §5.3 doesn't allow for. Should
+      §5.3 be updated to match?
+    - nit peer-mock.ts:95-97: if the expiry date is invalid, the invite never
+      expires. It should count as expired instead.
+    - nit: a session with no questions can be completed (line 159), and
+      duplicate question ids would count one rating twice (line 161).
+  - Evidence: No findings. The 82 tests cover each role, the expiry boundaries,
+    checking the token first, revoking, and re-inviting.
+  - Architecture:
+    - nit peer-mock.ts:1: importing node:crypto means this file only works on
+      the server.
+    - nit peer-mock.ts:39-41: the PeerMasteryOutcome alias should switch to
+      MasteryOutcome once #25 merges.
+  - Risk:
+    - nit peer-mock.ts:107: a caller with a wrong token gets no_invite, which
+      tells them whether an invite exists.
+    - nit .gitleaksignore: the ignore only works if the PR merges with a merge
+      commit. Redacting the test token in the session log would be sturdier.
+    - The PR already lists hashing invite tokens and capping note length as
+      follow-ups; I suggest tracking them in an issue.
+
+✻ Brewed for 1m 25s · done 7:19 PM
