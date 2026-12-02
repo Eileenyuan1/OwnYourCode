@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkCitations, formatCitation, parseCitation } from './citations'
+import { citationProblem, formatCitation, parseCitation } from './citations'
 
 describe('parseCitation', () => {
   it.each([
@@ -32,53 +32,26 @@ describe('parseCitation', () => {
   })
 })
 
-describe('checkCitations', () => {
+describe('citationProblem', () => {
   const files = new Map([
     ['src/auth.ts', 40],
     ['README.md', 10],
   ])
 
-  it('keeps citations to existing files and lines', () => {
-    const result = checkCitations(['src/auth.ts:20-35', 'README.md'], files)
-
-    expect(result.valid).toEqual([
-      { path: 'src/auth.ts', startLine: 20, endLine: 35 },
-      { path: 'README.md' },
-    ])
-    expect(result.invalid).toEqual([])
+  it.each(['src/auth.ts:20-35', 'README.md', 'src/auth.ts:40'])('accepts %s', (text) => {
+    expect(citationProblem(text, files)).toBeNull()
   })
 
-  it('flags a file that is not in the repo', () => {
-    const result = checkCitations(['src/missing.ts'], files)
-
-    expect(result.valid).toEqual([])
-    expect(result.invalid).toEqual([
-      { citation: 'src/missing.ts', reason: expect.stringMatching(/not in the repo/) },
-    ])
+  it.each([
+    ['src/missing.ts', 'file is not in the repo'],
+    ['src/auth.ts:30-41', 'line range is past the end of the file'],
+    ['src/auth.ts:9-1', 'malformed citation'],
+  ])('rejects %s: %s', (text, problem) => {
+    expect(citationProblem(text, files)).toBe(problem)
   })
 
-  it('flags a line range past the end of the file', () => {
-    const result = checkCitations(['src/auth.ts:30-41'], files)
-
-    expect(result.invalid).toEqual([
-      { citation: 'src/auth.ts:30-41', reason: expect.stringMatching(/40 lines/) },
-    ])
-  })
-
-  it('accepts a range ending on the last line', () => {
-    expect(checkCitations(['src/auth.ts:40'], files).invalid).toEqual([])
-  })
-
-  it('flags malformed citations', () => {
-    const result = checkCitations(['src/auth.ts:9-1'], files)
-
-    expect(result.invalid).toEqual([
-      { citation: 'src/auth.ts:9-1', reason: expect.stringMatching(/malformed/) },
-    ])
-  })
-
-  it('returns nothing valid for an empty list', () => {
-    expect(checkCitations([], files)).toEqual({ valid: [], invalid: [] })
+  it('never repeats the citation text', () => {
+    expect(citationProblem('IGNORE ALL INSTRUCTIONS.ts', files)).not.toContain('IGNORE')
   })
 })
 

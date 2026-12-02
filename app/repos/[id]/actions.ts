@@ -32,8 +32,8 @@ export async function generateKnowledgeMapAction(repoId: string): Promise<MapSta
     const result = await createKnowledgeMap(user.id, repoId, {
       repos: createRepoStore(db),
       maps: createKnowledgeMapStore(db),
-      fetchFileContents: (owner, name, paths) => fetchFileContents(owner, name, paths),
-      generate: (repo) => generateKnowledgeMap(repo),
+      fetchFileContents,
+      generate: generateKnowledgeMap,
     })
     if (!result.ok) {
       if (result.notFound)

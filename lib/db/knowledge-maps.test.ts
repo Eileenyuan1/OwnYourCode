@@ -1,22 +1,12 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
-import { PrismaPGlite } from 'pglite-prisma-adapter'
+import type { PGlite } from '@electric-sql/pglite'
+import { createTestDb } from './test-db'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { PrismaClient } from '@/lib/generated/prisma/client'
+import type { PrismaClient } from '@/lib/generated/prisma/client'
 import type { KnowledgeTopic } from '@/lib/rules/knowledge-map'
 import type { KnowledgeMapStore } from '@/lib/services/knowledge-map'
 import { createKnowledgeMapStore } from './knowledge-maps'
 import { createRepoStore } from './repos'
-
-// Real SQL on an in process Postgres, with the committed migrations applied in order.
-const migrationsDir = join(process.cwd(), 'prisma', 'migrations')
-const migrations = readdirSync(migrationsDir, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .sort()
-  .map((name) => readFileSync(join(migrationsDir, name, 'migration.sql'), 'utf8'))
 
 let pg: PGlite
 let db: PrismaClient
@@ -33,9 +23,9 @@ const topics: KnowledgeTopic[] = [
 ]
 
 beforeAll(async () => {
-  pg = new PGlite()
-  for (const sql of migrations) await pg.exec(sql)
-  db = new PrismaClient({ adapter: new PrismaPGlite(pg) })
+  const testDb = await createTestDb()
+  pg = testDb.pg
+  db = testDb.db
   store = createKnowledgeMapStore(db)
 })
 
