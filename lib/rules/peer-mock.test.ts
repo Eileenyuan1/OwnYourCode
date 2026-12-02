@@ -211,6 +211,40 @@ describe('joinSession', () => {
     })
   })
 
+  describe('checks the token before revealing session state', () => {
+    const wrong = 'b'.repeat(64)
+
+    it('returns invalid_token, not interviewer_already_joined, to a user without the token', () => {
+      expect(joinSession(inProgressSession(), STRANGER, wrong, NOW)).toEqual({
+        ok: false,
+        error: 'invalid_token',
+      })
+    })
+
+    it('returns invalid_token, not candidate_cannot_interview, to the candidate without the token', () => {
+      expect(joinSession(invited(), CANDIDATE, wrong, NOW)).toEqual({
+        ok: false,
+        error: 'invalid_token',
+      })
+    })
+
+    it('returns invalid_token, not session_completed, on a completed session', () => {
+      const session = { ...completedSession(), interviewerId: null }
+      expect(joinSession(session, STRANGER, wrong, NOW)).toEqual({
+        ok: false,
+        error: 'invalid_token',
+      })
+    })
+
+    it('returns invite_expired, not interviewer_already_joined, for an expired token', () => {
+      const atExpiry = validInvite().expiresAt
+      expect(joinSession(inProgressSession(), STRANGER, TOKEN, atExpiry)).toEqual({
+        ok: false,
+        error: 'invite_expired',
+      })
+    })
+  })
+
   it('rejects joining a completed session', () => {
     const session = completedSession()
     expect(joinSession({ ...session, interviewerId: null }, STRANGER, TOKEN, NOW)).toEqual({
@@ -390,6 +424,29 @@ describe('revokeInterviewer', () => {
     expect(revokeInterviewer(inProgressSession(), user)).toEqual({
       ok: false,
       error: 'not_candidate',
+    })
+  })
+
+  describe("discards the revoked interviewer's ratings before completion", () => {
+    it('resets ratings and moves the session back to not_started', () => {
+      const { session } = unwrap(revokeInterviewer(fullyRated(), CANDIDATE))
+      expect(session.ratings).toEqual({})
+      expect(session.status).toBe('not_started')
+    })
+
+    it('stops a new interviewer from completing with the old ratings', () => {
+      const revoked = unwrap(revokeInterviewer(fullyRated(), CANDIDATE)).session
+      const { session: reinvited, invite } = unwrap(createInvite(revoked, CANDIDATE, NOW))
+      const { session } = unwrap(joinSession(reinvited, STRANGER, invite.token, NOW))
+      expect(completeSession(session, STRANGER)).toEqual({
+        ok: false,
+        error: 'unrated_questions',
+      })
+    })
+
+    it('keeps the ratings of a completed session, which is read-only', () => {
+      const { session } = unwrap(revokeInterviewer(completedSession(), CANDIDATE))
+      expect(session.ratings).toEqual(completedSession().ratings)
     })
   })
 
