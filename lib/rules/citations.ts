@@ -8,7 +8,8 @@ export type CitationCheck = { valid: Citation[]; invalid: { citation: string; re
 
 const CITATION = /^([^:]+?)(?::(\d+)(?:-(\d+))?)?$/
 
-function isRepoRelative(path: string): boolean {
+/** True for a repo-relative path: not absolute and no `..` segment. */
+export function isRepoRelative(path: string): boolean {
   return !path.startsWith('/') && !path.split('/').includes('..')
 }
 

@@ -1,3 +1,5 @@
+import { isRepoRelative } from '@/lib/rules/citations'
+
 /** Imported repo files: path to text content. Read-only input for the agent tools. */
 export type RepoSnapshot = ReadonlyMap<string, string>
 
@@ -15,7 +17,7 @@ function normalizeFolder(path: string): string | null {
     .replace(/^\.?\/+/, '')
     .replace(/\/+$/, '')
   if (trimmed === '.' || trimmed === '') return ''
-  return trimmed.split('/').includes('..') ? null : trimmed
+  return isRepoRelative(trimmed) ? trimmed : null
 }
 
 /** `list_files(path)`: every file under a folder ('' or '.' for the repo root). */
