@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
@@ -7,6 +8,10 @@ export default defineConfig({
   resolve: {
     // Resolve the "@/*" alias from tsconfig.json natively.
     tsconfigPaths: true,
+    // `server-only` throws outside a React Server build; tests run server code directly.
+    alias: {
+      'server-only': fileURLToPath(new URL('./node_modules/server-only/empty.js', import.meta.url)),
+    },
   },
   test: {
     environment: 'jsdom',
