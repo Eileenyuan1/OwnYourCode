@@ -1,21 +1,26 @@
 import { Suspense } from 'react'
 import { HomeCta, HomeCtaFallback } from './home-cta'
 
+// `ready: false` features show a "Coming soon" label until they ship.
 const features = [
   {
     title: 'Learn mode',
+    ready: false,
     body: 'Claude explains each topic of your project using your own files, with a citation for every claim, then quizzes you.',
   },
   {
     title: 'AI mock interview',
+    ready: false,
     body: 'Answer questions grounded in your code. Each answer is checked against the repo: consistent, contradicts the code, or unclear.',
   },
   {
     title: 'Peer mock',
+    ready: false,
     body: 'Invite a classmate to interview you with AI-prepared questions and reference answers, then see their ratings.',
   },
   {
     title: 'Mastery tracking',
+    ready: false,
     body: 'Every answer moves a 0 to 100 score per topic, so you know which parts of your project to review next.',
   },
 ]
@@ -53,7 +58,14 @@ export default function Home() {
               key={feature.title}
               className="rounded-lg border border-zinc-200 p-5 dark:border-zinc-800"
             >
-              <h3 className="font-medium">{feature.title}</h3>
+              <h3 className="flex items-center gap-2 font-medium">
+                {feature.title}
+                {!feature.ready && (
+                  <span className="rounded-full border border-zinc-300 px-2 py-0.5 text-xs font-normal text-zinc-500 dark:border-zinc-700">
+                    Coming soon
+                  </span>
+                )}
+              </h3>
               <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{feature.body}</p>
             </li>
           ))}

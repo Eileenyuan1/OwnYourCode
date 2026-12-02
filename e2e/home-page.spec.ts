@@ -5,7 +5,9 @@ test('signed out home page explains the product and offers GitHub sign in', asyn
   await page.goto('/')
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explain the code you shipped.')
-  await expect(page.getByRole('heading', { name: 'AI mock interview' })).toBeVisible()
+  for (const feature of ['Learn mode', 'AI mock interview', 'Peer mock', 'Mastery tracking']) {
+    await expect(page.getByRole('heading', { name: feature })).toBeVisible()
+  }
   await expect(page.getByRole('button', { name: 'Get started with GitHub' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Import a repo' })).toHaveCount(0)
 })
