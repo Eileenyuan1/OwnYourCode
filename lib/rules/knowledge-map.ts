@@ -1,4 +1,4 @@
-import { checkCitations, type Citation, type RepoFileIndex } from './citations'
+import { parseCitation, type Citation, type RepoFileIndex } from './citations'
 
 /** A topic as the model proposes it: citations are raw `path:start-end` strings. */
 export type DraftTopic = { title: string; summary: string; citations: string[] }
@@ -12,43 +12,55 @@ export type KnowledgeMapCheck =
 export const MIN_TOPICS = 4
 export const MAX_TOPICS = 8
 
-/** PRD F3: 4 to 8 topics, each with a title, a summary, and at least one valid citation. */
+function citationProblem(text: string, files: RepoFileIndex): string | null {
+  const citation = parseCitation(text)
+  if (!citation) return 'malformed citation'
+  const lineCount = files.get(citation.path)
+  if (lineCount === undefined) return 'file is not in the repo'
+  if ((citation.endLine ?? 0) > lineCount) return 'line range is past the end of the file'
+  return null
+}
+
+/**
+ * PRD F3: 4 to 8 topics, each with a title, a summary, and at least one valid citation.
+ * Errors name topics and citations by position only: they go back to the model in a
+ * regeneration prompt, so they must never repeat model-written (repo-influenced) text.
+ */
 export function checkKnowledgeMap(
   draft: readonly DraftTopic[],
   files: RepoFileIndex,
 ): KnowledgeMapCheck {
+  const errors: string[] = []
   if (draft.length < MIN_TOPICS || draft.length > MAX_TOPICS) {
-    return {
-      ok: false,
-      errors: [`Expected ${MIN_TOPICS} to ${MAX_TOPICS} topics, got ${draft.length}.`],
-    }
+    errors.push(`Expected ${MIN_TOPICS} to ${MAX_TOPICS} topics, got ${draft.length}.`)
   }
 
-  const errors: string[] = []
-  const topics: KnowledgeTopic[] = []
-  const seenTitles = new Set<string>()
-
+  const firstTopicWithTitle = new Map<string, number>()
   draft.forEach((topic, i) => {
-    const title = topic.title.trim()
-    const label = title || `Topic ${i + 1}`
-    const key = title.toLowerCase()
+    const label = `Topic ${i + 1}`
+    const key = topic.title.trim().toLowerCase()
 
-    if (!title) errors.push(`Topic ${i + 1} has no title.`)
-    else if (seenTitles.has(key)) errors.push(`Duplicate topic title "${title}".`)
-    seenTitles.add(key)
+    if (!key) errors.push(`${label}: missing title.`)
+    else if (firstTopicWithTitle.has(key)) {
+      errors.push(`${label}: title duplicates topic ${firstTopicWithTitle.get(key)}.`)
+    } else firstTopicWithTitle.set(key, i + 1)
 
-    if (!topic.summary.trim()) errors.push(`Topic ${i + 1} (${label}) has no summary.`)
+    if (!topic.summary.trim()) errors.push(`${label}: missing summary.`)
+    if (topic.citations.length === 0) errors.push(`${label}: needs at least one citation.`)
 
-    if (topic.citations.length === 0) {
-      errors.push(`${label} needs at least one citation.`)
-    }
-    const { valid, invalid } = checkCitations(topic.citations, files)
-    for (const { citation, reason } of invalid) {
-      errors.push(`${label} cites ${citation}: ${reason}.`)
-    }
-
-    topics.push({ title, summary: topic.summary.trim(), citations: valid })
+    topic.citations.forEach((text, j) => {
+      const problem = citationProblem(text, files)
+      if (problem) errors.push(`${label}, citation ${j + 1}: ${problem}.`)
+    })
   })
 
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, topics }
+  if (errors.length > 0) return { ok: false, errors }
+  return {
+    ok: true,
+    topics: draft.map((topic) => ({
+      title: topic.title.trim(),
+      summary: topic.summary.trim(),
+      citations: topic.citations.map((text) => parseCitation(text)!),
+    })),
+  }
 }

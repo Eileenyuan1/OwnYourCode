@@ -2,14 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { fetchFileContents } from './fetch-file-contents'
 
 function fakeFetch(files: Record<string, string | number>, delays: Record<string, number> = {}) {
-  return vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
-    const path = decodeURIComponent(String(url).split('/HEAD/')[1])
-    if (delays[path]) await new Promise((resolve) => setTimeout(resolve, delays[path]))
-    const body = files[path]
-    if (typeof body === 'number') return new Response('', { status: body })
-    if (body === undefined) return new Response('', { status: 404 })
-    return new Response(body)
-  })
+  return vi.fn<(url: string | URL | Request, init?: RequestInit) => Promise<Response>>(
+    async (url) => {
+      const path = decodeURIComponent(String(url).split('/HEAD/')[1])
+      if (delays[path]) await new Promise((resolve) => setTimeout(resolve, delays[path]))
+      const body = files[path]
+      if (typeof body === 'number') return new Response('', { status: body })
+      if (body === undefined) return new Response('', { status: 404 })
+      return new Response(body)
+    },
+  )
 }
 
 describe('fetchFileContents', () => {
