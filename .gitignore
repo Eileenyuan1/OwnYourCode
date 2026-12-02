@@ -51,3 +51,6 @@ next-env.d.ts
 
 # prisma client (generated on install)
 /lib/generated/
+
+# claude code worktrees (other checkouts of this repo)
+/.claude/worktrees/

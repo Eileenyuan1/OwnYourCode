@@ -1,0 +1,512 @@
+▗ ▗   ▖ ▖  Claude Code v2.1.334
+           Opus 5.5 · Claude Pro
+ ▘▘   ▝▝   ~/ownyourcode-mastery
+
+
+!  git worktree list                                                            
+  ⎿  ~/ownyourcode          618cd1a [main]
+     ~/ownyourcode-mastery  618cd1a [feat/mastery-rules]
+
+⏺ You have two worktrees, both at 618cd1a:
+
+  - ~/ownyourcode is on main
+  - ~/ownyourcode-mastery is on feat/mastery-rules, and this
+    session is running here
+
+  feat/mastery-rules has no commits beyond main yet. If you want to start on the
+  PRD §5.2 mastery score rules, I can run /tdd-feature in this worktree. The
+  plan is a pure function in lib/rules/ and a red commit, then a green commit,
+  then a refactor commit.
+
+✻ Baked for 3s · done 17:59
+
+❯ /tdd-feature 12 (scope: pure mastery rules in lib/rules/mastery.ts for PRD    
+§5.2 and #12 — initial state, delta updates +10/+3/-10, clamping to [0, 100],   
+weak-topic detection below 40 after >=1 attempt, and selecting/ordering weak    
+topics for Learn mode recommendations. Start with Step 1 Plan only; do not      
+write code yet.)                                                                
+
+  Read 1 file, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+⏺ Step 1 Plan: mastery rules (#12, PRD §5.2 and F6)
+
+  I've read #12 and lib/rules/repo-import.ts to match its conventions: named
+  exports, plain types, pure functions, and no classes. No code is written yet.
+
+  Proposed API (lib/rules/mastery.ts)
+
+  export type MasteryOutcome =
+    | 'consistent' | 'correct'      // +10
+    | 'unclear' | 'partial'         // +3
+    | 'contradicts' | 'incorrect'   // -10
+
+  export type Mastery = { score: number; attempts: number }
+
+  export const INITIAL_MASTERY: Mastery            // { score: 0, attempts: 0 }
+  export function applyOutcome(m: Mastery, outcome: MasteryOutcome): Mastery
+  export function isWeak(m: Mastery): boolean
+  export function recommendWeakTopics<T extends { mastery: Mastery }>(topics:
+  T[]): T[]
+
+  The state has to track attempts and not only score. Otherwise a topic that was
+  never started (score 0) would look the same as one the user failed (score 0
+  after clamping), and only the failed one should count as weak.
+
+  Acceptance criteria and test cases
+
+  AC1: Starts at 0
+  - INITIAL_MASTERY is { score: 0, attempts: 0 }
+  - A topic that was never attempted is not weak
+
+  AC2: Score changes
+  - consistent and correct each add 10
+  - unclear and partial each add 3
+  - contradicts and incorrect each subtract 10
+  - Every outcome adds 1 to attempts
+  - The input object is not mutated
+
+  AC3: Score stays in [0, 100]
+  - 0 with contradicts gives 0, and attempts still go up
+  - 5 with incorrect gives 0, so it clamps partway through the step
+  - 95 with correct gives 100
+  - 100 with correct stays 100
+  - 99 with partial gives 100
+  - 100 with contradicts gives 90, so the score can still drop from the cap
+
+  AC4: Weak topics
+  - Score 39 with 1 or more attempts is weak
+  - Score 40 with 1 or more attempts is not weak (boundary)
+  - Score 0 with 0 attempts is not weak
+  - Score 0 with 1 or more attempts is weak (the clamped failure case)
+
+  AC5: Learn mode recommends weak topics
+  - Only weak topics are returned; strong and not-started topics are left out
+  - Order is by score, lowest first; ties keep their input order
+  - An empty input, or one with no weak topics, returns []
+  - The input array is not mutated
+
+  Questions before Red
+
+  1. Order of recommendations. The PRD only says "weak topics are recommended".
+     I propose lowest score first, with ties kept in their original order. Does
+     that work, or should there be a limit, such as the top 3?
+  2. One vocabulary or two. I'd take both the AI Mock verdicts and the Peer Mock
+     ratings in a single MasteryOutcome union, so callers don't have to
+     translate between them. The other option is a three-value 'good' | 
+     'partial' | 'bad' type that callers map to.
+  3. What counts as an attempt. I'm assuming each answered question counts as
+     one attempt, whether it comes from an AI Mock question, a Peer Mock rating,
+     or a Learn quiz question. A whole session would not count as one attempt.
+     Is that right?
+  4. Not-started topics in Learn mode. I'm leaving out topics that were never
+     attempted, because AC5 only covers weak ones. Should they be recommended
+     after the weak topics instead?
+
+  If you're happy with the defaults I proposed, I'll go to Step 2 (Red) and
+  write only lib/rules/mastery.test.ts.
+
+✻ Baked for 23s · done 18:00
+
+❯ Your proposed defaults for all 4 questions look good (lowest score first with 
+  stable ties and no cap, single MasteryOutcome union, 1 attempt per answered   
+  question/rating, and excluding unstarted topics from recommendWeakTopics).    
+  Proceed to Step 2 (Red): create lib/rules/mastery.ts with the exported types, 
+  INITIAL_MASTERY stub, and function stubs that throw new Error('not            
+  implemented'), plus lib/rules/mastery.test.ts covering all planned cases. Run 
+  npm test to verify it fails for the right reason, then stop so we can make    
+  the Red commit.                                                               
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Write(lib/rules/mastery.ts)
+  ⎿  Wrote 23 lines to lib/rules/mastery.ts
+      1 export type MasteryOutcome =
+      2   | 'consistent'
+      3   | 'correct'
+      4   | 'unclear'
+      5   | 'partial'
+      6   | 'contradicts'
+      7   | 'incorrect'
+      8 
+      9 export type Mastery = { score: number; attempts: number }
+     … +14 lines (ctrl+o to expand)
+
+⏺ Write(lib/rules/mastery.test.ts)
+  ⎿  Wrote 140 lines to lib/rules/mastery.test.ts
+      1 import { describe, expect, it } from 'vitest'
+      2 import {
+      3   applyOutcome,
+      4   INITIAL_MASTERY,
+      5   isWeak,
+      6   recommendWeakTopics,
+      7   type Mastery,
+      8   type MasteryOutcome,
+      9 } from './mastery'
+     … +131 lines (ctrl+o to expand)
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ Red is done, and the 33 new tests fail for the right reason.
+
+  Files (both new and untracked):
+  - lib/rules/mastery.ts has the exported MasteryOutcome and Mastery types, the
+    INITIAL_MASTERY constant, and stubs for applyOutcome, isWeak and
+    recommendWeakTopics that throw new Error('not implemented').
+  - lib/rules/mastery.test.ts has 34 tests covering everything in the plan (AC1
+    to AC5), including the clamp boundaries, the 39/40 weak boundary, score 0
+    with no attempts vs score 0 after an attempt, stable ordering for ties, and
+    no mutation of inputs.
+
+  npm test result: 33 failed, 102 passed. Every failure is in mastery.test.ts,
+  and every one throws Error: not implemented. No test fails on a wrong value or
+  a type error, and the other 5 test files still pass.
+
+  One test already passes. INITIAL_MASTERY starts at { score: 0, attempts: 0 },
+  so its test is green now. A constant can't be "unimplemented" in a useful way,
+  so I kept the real value rather than a placeholder that is deliberately
+  wrong. If you want that test red too, I can stub the constant with a wrong
+  value.
+
+  Other checks:
+  - npm run typecheck passes.
+  - ESLint shows 4 warnings and no errors: the stub parameters are unused for
+    now. They go away in Green.
+
+  Suggested commit:
+
+  test: add failing mastery rule tests for PRD §5.2 (#12)
+
+  I'll wait until you've committed before starting Step 3 (Green).
+
+⏺ Ran 1 stop hook (ctrl+o to expand)
+  ⎿  Stop hook reported a problem
+     [node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-on-stop.mjs"]: Unit tests fail. Fix them before finishing:
+      FAIL  lib/rules/mastery.test.ts > recommendWeakTopics > returns [] for an empty input
+     Error: not implemented
+      ❯ recommendWeakTopics lib/rules/mastery.ts:17:9
+          15|
+          16| export function recommendWeakTopics<T extends { mastery: Mastery }>(_t…
+          17|   throw new Error('not implemented')
+            |         ^
+          18| }
+          19|
+      ❯ lib/rules/mastery.test.ts:128:12
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+      FAIL  lib/rules/mastery.test.ts > recommendWeakTopics > returns [] when no topic is weak
+     Error: not implemented
+      ❯ recommendWeakTopics lib/rules/mastery.ts:17:9
+          15|
+          16| export function recommendWeakTopics<T extends { mastery: Mastery }>(_t…
+          17|   throw new Error('not implemented')
+            |         ^
+          18| }
+          19|
+      ❯ lib/rules/mastery.test.ts:132:12
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+      FAIL  lib/rules/mastery.test.ts > recommendWeakTopics > does not mutate the input array
+     Error: not implemented
+      ❯ recommendWeakTopics lib/rules/mastery.ts:17:9
+          15|
+          16| export function recommendWeakTopics<T extends { mastery: Mastery }>(_t…
+          17|   throw new Error('not implemented')
+            |         ^
+          18| }
+          19|
+      ❯ lib/rules/mastery.test.ts:137:5
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+
+⏺ The stop hook (test-on-stop) is reporting that the mastery tests fail. That's
+  expected: we're in the Red step, and you asked me to stop here so you can make
+  the Red commit. I've left the code as it is. Implementing it now would merge
+  the Red and Green steps into one, and the plan is a separate commit for each.
+
+  The failures are the 33 expected ones in lib/rules/mastery.test.ts, all thrown
+  by the not implemented stubs. Every other test still passes.
+
+  Suggested commit:
+
+  test: add failing mastery rule tests for PRD §5.2 (#12)
+
+  When you've committed, tell me and I'll start Step 3 (Green), which makes the
+  tests pass and clears the hook.
+
+✻ Sautéed for 42s · done 18:02
+
+❯ ───────────────────────────────────────────────────────                       
+  ❯ Committed, proceed to St                                                    
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ I haven't started Green, because the Red commit isn't there. In this worktree
+  (feat/mastery-rules), HEAD is still 618cd1a, and both mastery files are still
+  untracked:
+
+  ?? lib/rules/mastery.test.ts
+  ?? lib/rules/mastery.ts
+
+  No test: commit for mastery exists on any branch either. The commit may have
+  been run in the other worktree (~/ownyourcode on main), or it
+  may not have gone through.
+
+  If I start Green now, the stubs in mastery.ts get replaced, and there's no
+  clean way to recover the Red state for its own commit. To commit it from here:
+
+  ! git add lib/rules/mastery.ts lib/rules/mastery.test.ts && git commit -m 
+  "test: add failing mastery rule tests for PRD §5.2 (#12)"
+
+  Once git log shows that commit on feat/mastery-rules, I'll go to Step 3. If
+  you'd rather skip the separate Red commit, say so and I'll start Green now.
+
+⏺ Ran 1 stop hook (ctrl+o to expand)
+  ⎿  Stop hook reported a problem
+     [node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-on-stop.mjs"]: Unit tests fail. Fix them before finishing:
+      FAIL  lib/rules/mastery.test.ts > recommendWeakTopics > returns [] for an empty input
+     Error: not implemented
+      ❯ recommendWeakTopics lib/rules/mastery.ts:17:9
+          15|
+          16| export function recommendWeakTopics<T extends { mastery: Mastery }>(_t…
+          17|   throw new Error('not implemented')
+            |         ^
+          18| }
+          19|
+      ❯ lib/rules/mastery.test.ts:128:12
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+      FAIL  lib/rules/mastery.test.ts > recommendWeakTopics > returns [] when no topic is weak
+     Error: not implemented
+      ❯ recommendWeakTopics lib/rules/mastery.ts:17:9
+          15|
+          16| export function recommendWeakTopics<T extends { mastery: Mastery }>(_t…
+          17|   throw new Error('not implemented')
+            |         ^
+          18| }
+          19|
+      ❯ lib/rules/mastery.test.ts:132:12
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+      FAIL  lib/rules/mastery.test.ts > recommendWeakTopics > does not mutate the input array
+     Error: not implemented
+      ❯ recommendWeakTopics lib/rules/mastery.ts:17:9
+          15|
+          16| export function recommendWeakTopics<T extends { mastery: Mastery }>(_t…
+          17|   throw new Error('not implemented')
+            |         ^
+          18| }
+          19|
+      ❯ lib/rules/mastery.test.ts:137:5
+
+     ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+
+⏺ The test-on-stop hook is reporting the same 33 expected failures again. I'm
+  still waiting on the Red commit, so I've left mastery.ts unchanged. If I
+  implemented it now, the Red step would never get its own commit.
+
+  The two mastery files are still untracked on feat/mastery-rules. To commit
+  them from here:
+
+  ! git add lib/rules/mastery.ts lib/rules/mastery.test.ts && git commit -m 
+  "test: add failing mastery rule tests for PRD §5.2 (#12)"
+
+  Once that commit is in, I'll do Step 3 (Green), which will also clear the
+  hook. If you'd rather skip the separate Red commit, tell me and I'll start
+  Green now.
+
+✻ Crunched for 12s · done 18:03
+
+!  git add lib/rules/mastery.ts lib/rules/mastery.test.ts && git commit -m      
+  "test: add failing mastery rule tests for PRD §5.2 (#12)"                     
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/mastery-rules bc30697] test: add failing mastery rule tests for
+     … +4 lines (ctrl+o to expand)
+
+⏺ Red is committed as bc30697. Now Green:
+
+⏺ Write(lib/rules/mastery.ts)
+  ⎿  Added 22 lines, removed 7 lines
+       1  export type MasteryOutcome =
+       2 -  'consistent' | 'correct' | 'unclear' | 'partial' | 'contradic
+         -ts' | 'incorrect'                                              
+       2 +  | 'consistent'                                               
+       3 +  | 'correct'                                                  
+       4 +  | 'unclear'                                                  
+       5 +  | 'partial'                                                  
+       6 +  | 'contradicts'                                              
+       7 +  | 'incorrect'                                                
+       8 
+       9  export type Mastery = { score: number; attempts: number }
+      10 
+      11  export const INITIAL_MASTERY: Mastery = { score: 0, attempts: 0
+           }
+      12 
+       8 -export function applyOutcome(_mastery: Mastery, _outcome: Maste
+         -ryOutcome): Mastery {                                          
+       9 -  throw new Error('not implemented')                           
+      13 +const DELTAS: Record<MasteryOutcome, number> = {               
+      14 +  consistent: 10,                                              
+      15 +  correct: 10,                                                 
+      16 +  unclear: 3,                                                  
+      17 +  partial: 3,                                                  
+      18 +  contradicts: -10,                                            
+      19 +  incorrect: -10,                                              
+      20  }
+      21 
+      12 -export function isWeak(_mastery: Mastery): boolean {           
+      13 -  throw new Error('not implemented')                           
+      22 +export function applyOutcome(mastery: Mastery, outcome: Mastery
+         +Outcome): Mastery {                                            
+      23 +  const score = Math.min(100, Math.max(0, mastery.score + DELTA
+         +S[outcome]))                                                   
+      24 +  return { score, attempts: mastery.attempts + 1 }             
+      25  }
+      26 
+      16 -export function recommendWeakTopics<T extends { mastery: Master
+         -y }>(_topics: T[]): T[] {                                      
+      17 -  throw new Error('not implemented')                           
+      27 +export function isWeak(mastery: Mastery): boolean {            
+      28 +  return mastery.attempts >= 1 && mastery.score < 40           
+      29  }
+      30 +                                                               
+      31 +export function recommendWeakTopics<T extends { mastery: Master
+         +y }>(topics: T[]): T[] {                                       
+      32 +  return topics.filter((t) => isWeak(t.mastery)).sort((a, b) =>
+         + a.mastery.score - b.mastery.score)                            
+      33 +}                                                              
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Green is done: all 135 tests pass, including the 34 mastery tests. ESLint
+  shows no warnings now that the stub parameters are gone.
+
+  What's in lib/rules/mastery.ts:
+  - Score changes: a DELTAS table typed as Record<MasteryOutcome, number> gives
+    +10 for consistent and correct, +3 for unclear and partial, and -10 for
+    contradicts and incorrect. Because of the type, adding a new outcome without
+    a delta is a compile error.
+  - applyOutcome: adds the delta, clamps the score to [0, 100], adds 1 to
+    attempts, and returns a new object.
+  - isWeak: a topic is weak when it has at least 1 attempt and a score below 40.
+  - recommendWeakTopics: keeps only the weak topics, then sorts them by score,
+    lowest first. The sort runs on the copy that filter makes, so the input
+    array isn't changed. Array.prototype.sort is guaranteed stable since ES2019,
+    so topics with equal scores keep their input order.
+
+  None of the tests were changed.
+
+  Suggested commit:
+
+  feat: implement mastery score rules for PRD §5.2 (#12)
+
+  Once that's committed, I'll do Step 4 (Refactor). There isn't much to change.
+  Two candidates are named constants for the 0, 100 and 40 thresholds, and a
+  short comment on the stable sort. After that I'll run npm test, npm run lint
+  and npm run typecheck.
+
+✻ Churned for 14s · done 18:04
+!  git add lib/rules/mastery.ts && git commit -m "feat: implement mastery score 
+  rules for PRD §5.2 (#12)"                                                     
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will st
+     ill scan for secrets.
+     [feat/mastery-rules 2a04787] feat: implement mastery score rules for P
+     … +2 lines (ctrl+o to expand)
+
+⏺ Green is committed as 2a04787. Now Refactor:
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Update(lib/rules/mastery.ts)
+  ⎿  Added 11 lines, removed 3 lines
+      14    incorrect: -10,
+      15  }
+      16 
+      17 +const MIN_SCORE = 0                                            
+      18 +const MAX_SCORE = 100                                          
+      19 +const WEAK_THRESHOLD = 40                                      
+      20 +                                                               
+      21  export function applyOutcome(mastery: Mastery, outcome: Mastery
+          Outcome): Mastery {
+      18 -  const score = Math.min(100, Math.max(0, mastery.score + DELTA
+         -S[outcome]))                                                   
+      22 +  const score = Math.min(MAX_SCORE, Math.max(MIN_SCORE, mastery
+         +.score + DELTAS[outcome]))                                     
+      23    return { score, attempts: mastery.attempts + 1 }
+      24  }
+      25 
+      26  export function isWeak(mastery: Mastery): boolean {
+      23 -  return mastery.attempts >= 1 && mastery.score < 40           
+      27 +  return mastery.attempts > 0 && mastery.score < WEAK_THRESHOLD
+      28  }
+      29 
+      30 +// filter() returns a copy, so sorting never mutates the caller
+         +'s array.                                                      
+      31 +// Array.prototype.sort is stable (ES2019+), so equal scores ke
+         +ep input order.                                                
+      32  export function recommendWeakTopics<T extends { mastery: Master
+          y }>(topics: T[]): T[] {
+      27 -  return topics.filter((t) => isWeak(t.mastery)).sort((a, b) =>
+         - a.mastery.score - b.mastery.score)                            
+      33 +  return topics                                                
+      34 +    .filter((topic) => isWeak(topic.mastery))                  
+      35 +    .sort((a, b) => a.mastery.score - b.mastery.score)         
+      36  }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Refactor is finished, and all three checks pass: npm test (135 of 135), npm 
+  run lint with no problems, and npm run typecheck.
+
+  The only file changed is lib/rules/mastery.ts, and its behavior is the same:
+  - Named constants: MIN_SCORE, MAX_SCORE and WEAK_THRESHOLD replace the
+    literals 0, 100 and 40. This matches MAX_FILE_SIZE and MAX_FILE_COUNT in
+    repo-import.ts.
+  - isWeak: it now reads attempts > 0, which says "at least one attempt" more
+    directly.
+  - recommendWeakTopics: a short comment explains why it doesn't mutate the
+    input and why ties keep their order. Those two points were the non-obvious
+    decisions from the plan. I also split the call chain across lines and
+    renamed t to topic.
+
+  None of the tests changed.
+
+  Suggested commit:
+
+  refactor: name mastery thresholds and document stable ordering (#12)
+
+  After that, all four TDD steps for #12 are done. Learn mode's acceptance
+  criterion "recommends weak topics" is covered at the rule level, but no UI or
+  service calls recommendWeakTopics yet; that will come with F4. When you're
+  ready, /create-pr will write the PR description with the AI Disclosure block.
+
+✻ Worked for 16s · done 18:05
+
+!  git add lib/rules/mastery.ts && git commit -m "refactor: name mastery        
+  thresholds and document stable ordering (#12)"                                
+  ⎿  warning: gitleaks is not installed (brew install gitleaks). CI will still
+     scan for secrets.
+     [feat/mastery-rules 49d766a] refactor: name mastery thresholds and document
+     stable ordering (#12)
+      1 file changed, 11 insertions(+), 3 deletions(-)
+
+⏺ All four TDD steps for #12 are done. feat/mastery-rules now has three commits
+  on top of main:
+
+  49d766a refactor: name mastery thresholds and document stable ordering (#12)
+  2a04787 feat: implement mastery score rules for PRD §5.2 (#12)
+  bc30697 test: add failing mastery rule tests for PRD §5.2 (#12)
+
+  Every commit printed gitleaks is not installed. That means the local
+  pre-commit secret scan (security gate 1 in docs/security.md) didn't actually
+  run. CI still runs its own Gitleaks scan, and brew install gitleaks turns the
+  local scan on.
+
+  When you're ready, run /create-pr and I'll draft the PR title and description,
+  including the AI Disclosure block, for a teammate to review.
+
+✻ Crunched for 3s · done 18:06

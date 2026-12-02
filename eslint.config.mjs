@@ -21,6 +21,8 @@ const eslintConfig = defineConfig([
     'test-results/**',
     // Prisma client, generated on install:
     'lib/generated/**',
+    // Claude Code worktrees are other checkouts of this repo:
+    '.claude/worktrees/**',
   ]),
 ])
 
