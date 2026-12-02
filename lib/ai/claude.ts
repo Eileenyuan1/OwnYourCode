@@ -1,3 +1,4 @@
+import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { ToolError } from '@anthropic-ai/sdk/lib/tools/ToolError'
@@ -17,6 +18,10 @@ const UNTRUSTED_REPO = [
 ].join(' ')
 
 export class ClaudeRefusalError extends Error {}
+/** Claude stopped before finishing (token limit, iteration limit, paused turn). */
+export class ClaudeIncompleteError extends Error {}
+/** The API failed; the message is safe to show, the SDK error stays out (A05). */
+export class ClaudeUnavailableError extends Error {}
 
 function unwrap(result: ToolResult): string {
   if (result.ok) return result.output
@@ -56,8 +61,9 @@ export function createRepoTools(repo: RepoSnapshot) {
 let client: Anthropic | undefined
 
 function getClient(): Anthropic {
-  // Reads ANTHROPIC_API_KEY from the environment.
-  client ??= new Anthropic()
+  // Reads ANTHROPIC_API_KEY from the environment. Short timeout and one retry so a turn
+  // fits in a serverless function's time limit (PRD §6).
+  client ??= new Anthropic({ timeout: 60_000, maxRetries: 1 })
   return client
 }
 
@@ -71,23 +77,31 @@ export type RepoAgentRequest = {
 
 /** Runs one agent turn that explores the repo with the read-only tools and returns its text. */
 export async function runRepoAgent({ task, prompt, repo }: RepoAgentRequest): Promise<string> {
-  const message = await getClient().beta.messages.toolRunner({
-    model: CLAUDE_MODEL,
-    max_tokens: 16000,
-    max_iterations: MAX_TOOL_ITERATIONS,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: { effort: 'medium' },
-    system: `${task}\n\n${UNTRUSTED_REPO}`,
-    tools: [...createRepoTools(repo)],
-    messages: [{ role: 'user', content: prompt }],
-  })
+  let message: Awaited<ReturnType<Anthropic['beta']['messages']['toolRunner']>>
+  try {
+    message = await getClient().beta.messages.toolRunner({
+      model: CLAUDE_MODEL,
+      max_tokens: 16000,
+      max_iterations: MAX_TOOL_ITERATIONS,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium' },
+      system: `${task}\n\n${UNTRUSTED_REPO}`,
+      tools: [...createRepoTools(repo)],
+      messages: [{ role: 'user', content: prompt }],
+    })
+  } catch (error) {
+    if (error instanceof Anthropic.APIError) {
+      throw new ClaudeUnavailableError('Claude is unavailable right now. Please try again.')
+    }
+    throw error
+  }
 
   if (message.stop_reason === 'refusal') {
     throw new ClaudeRefusalError('Claude declined this request.')
   }
+  if (message.stop_reason !== 'end_turn') {
+    throw new ClaudeIncompleteError(`Claude stopped before finishing (${message.stop_reason}).`)
+  }
   return message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
-
-export class ClaudeIncompleteError extends Error {}
-export class ClaudeUnavailableError extends Error {}

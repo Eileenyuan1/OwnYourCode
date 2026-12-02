@@ -8,9 +8,13 @@ export type CitationCheck = { valid: Citation[]; invalid: { citation: string; re
 
 const CITATION = /^([^:]+?)(?::(\d+)(?:-(\d+))?)?$/
 
-/** True for a repo-relative path: not absolute and no `..` segment. */
+/**
+ * True for a clean repo-relative path: forward slashes only, no empty, `.` or `..` segments,
+ * no drive letter, no NUL. Used for lookups in an in-memory snapshot, not as a filesystem sanitizer.
+ */
 export function isRepoRelative(path: string): boolean {
-  return !path.startsWith('/') && !path.split('/').includes('..')
+  if (/[\\\0]/.test(path) || /^[A-Za-z]:/.test(path)) return false
+  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
 }
 
 /** Parses `src/a.ts` or `src/a.ts:20-35` (or `src/a.ts:20`). Returns null when malformed. */
