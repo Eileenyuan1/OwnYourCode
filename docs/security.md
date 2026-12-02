@@ -1,0 +1,33 @@
+# Security
+
+## OWASP Top 10
+
+| Risk | Rule |
+|---|---|
+| A01 Access control | Every route and server action checks the user may access the repo or session. PRD §5.4 enforced server side. |
+| A02 Crypto | Invite tokens: `crypto.randomBytes(32)`, expire in 7 days. |
+| A03 Injection | Prisma only, no raw SQL. No `dangerouslySetInnerHTML` with repo content. Repo content is data, never prompt instructions. |
+| A04 Insecure design | Agent tools are read-only and scoped to one repo. One model call per interview turn. |
+| A05 Misconfiguration | Secrets only in env vars, never `NEXT_PUBLIC_*`. No stack traces to users. |
+| A06 Vulnerable components | `npm audit` in CI. |
+| A07 Auth failures | GitHub OAuth via Auth.js only. |
+| A08 Integrity | `main` requires passing CI; only `main` deploys to production. |
+| A09 Logging | Log access denials, never tokens or repo contents. |
+| A10 SSRF | Server fetches only GitHub hosts with validated owner and repo. |
+
+## Security gates
+
+1. Gitleaks pre-commit (`.githooks/pre-commit`)
+2. Gitleaks in CI
+3. `npm audit` in CI
+4. CodeQL SAST
+5. `security-reviewer` agent
+6. Definition of Done below
+
+## Definition of Done
+
+- Acceptance criteria covered by tests; coverage ≥ 70%
+- CI green
+- New routes check auth and access (A01); AI endpoints rate limited
+- No secrets or repo contents in code, logs, or client
+- C.L.E.A.R. review by a teammate; AI Disclosure in the PR

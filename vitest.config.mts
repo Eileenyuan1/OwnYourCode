@@ -11,5 +11,16 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     passWithNoTests: true,
+    // Playwright owns the e2e folder.
+    exclude: ['**/node_modules/**', '**/.next/**', 'e2e/**'],
+    coverage: {
+      provider: 'v8',
+      include: ['app/**/*.{ts,tsx}', 'lib/**/*.ts'],
+      // Pages and the layout only compose components; Playwright E2E covers them.
+      exclude: ['**/*.test.{ts,tsx}', 'app/**/page.tsx', 'app/layout.tsx'],
+      reporter: ['text', 'html', 'json-summary'],
+      // Project 3 requires at least 70% coverage.
+      thresholds: { lines: 70, functions: 70, branches: 70, statements: 70 },
+    },
   },
 })

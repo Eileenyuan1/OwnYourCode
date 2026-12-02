@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Core Features:** Learn Mode (AI explains topics), AI Mock Interview (AI asks grounded questions), Peer Mock (classmate interviews with AI-generated questions), Mastery Tracking (0-100 per topic).
 
 **Full Requirements:** @docs/PRD.md
+**Security rules and Definition of Done:** @docs/security.md
 
 ## Development Commands
 
@@ -18,11 +19,16 @@ npm run dev     # Start dev server (http://localhost:3000)
 npm run build   # Production build
 npm start       # Start production server
 npm run lint    # Run ESLint
+npm run format  # Format with Prettier
+npm run typecheck      # Generate route types, then tsc --noEmit
+npm test               # Vitest unit and integration tests
+npm run test:coverage  # Vitest with the 70% coverage gate
+npm run test:e2e       # Playwright E2E against a production build
 ```
 
 ## Tech Stack
 
-Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (planned), Auth.js with GitHub OAuth (planned), Claude Agent SDK (planned), Vitest + Playwright (planned), Vercel.
+Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (planned), Auth.js with GitHub OAuth (planned), Claude Agent SDK (planned), Vitest + Playwright, Prettier, GitHub Actions, Vercel.
 
 ## Architecture
 
@@ -66,7 +72,15 @@ Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (p
 
 ## Security
 
-Every API route must check access to repo/session (OWASP A01). AI endpoints require auth and rate limiting. See @docs/PRD.md §7 for complete requirements.
+Every API route must check access to repo/session (OWASP A01). AI endpoints require auth and rate limiting. OWASP Top 10, gates, and Definition of Done: docs/security.md.
+
+## Claude Code Setup
+
+- **Hooks:** `protect-files` (blocks `.env*`, lock file, session logs), `format-on-edit` (Prettier + ESLint), `test-on-stop` (`npm test`). Hooks only see Edit and Write, so they are guardrails, not a security boundary.
+- **Skills:** `/tdd-feature`, `/create-pr`, `/review-pr` (C.L.E.A.R.)
+- **Agent:** `security-reviewer`
+- **MCP:** Playwright (`.mcp.json`)
+- **Parallel work:** one worktree per issue
 
 ## Do's and Don'ts
 

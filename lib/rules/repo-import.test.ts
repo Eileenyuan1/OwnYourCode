@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  filterRepoFiles,
-  parseGitHubUrl,
-  shouldIgnorePath,
-  type RepoFile,
-} from './repo-import'
+import { filterRepoFiles, parseGitHubUrl, shouldIgnorePath, type RepoFile } from './repo-import'
 
 describe('parseGitHubUrl', () => {
   describe('returns the owner and repo', () => {
@@ -23,12 +18,9 @@ describe('parseGitHubUrl', () => {
   })
 
   describe('rejects strings that are not URLs', () => {
-    it.each(['', 'not a url', 'github.com/owner/repo', 'owner/repo'])(
-      '%j',
-      (input) => {
-        expect(parseGitHubUrl(input).ok).toBe(false)
-      },
-    )
+    it.each(['', 'not a url', 'github.com/owner/repo', 'owner/repo'])('%j', (input) => {
+      expect(parseGitHubUrl(input).ok).toBe(false)
+    })
   })
 
   describe('rejects hosts other than github.com', () => {
@@ -42,30 +34,24 @@ describe('parseGitHubUrl', () => {
   })
 
   describe('rejects a missing repo name', () => {
-    it.each(['https://github.com/owner', 'https://github.com/owner/'])(
-      '%s',
-      (url) => {
-        expect(parseGitHubUrl(url).ok).toBe(false)
-      },
-    )
+    it.each(['https://github.com/owner', 'https://github.com/owner/'])('%s', (url) => {
+      expect(parseGitHubUrl(url).ok).toBe(false)
+    })
   })
 
   describe('rejects an empty owner or repo name', () => {
-    it.each(['https://github.com//repo', 'https://github.com/owner/.git'])(
+    it.each(['https://github.com//repo', 'https://github.com/owner/.git'])('%s', (url) => {
+      expect(parseGitHubUrl(url).ok).toBe(false)
+    })
+  })
+
+  describe('rejects extra path segments', () => {
+    it.each(['https://github.com/owner/repo/tree/main', 'https://github.com/owner/repo/extra'])(
       '%s',
       (url) => {
         expect(parseGitHubUrl(url).ok).toBe(false)
       },
     )
-  })
-
-  describe('rejects extra path segments', () => {
-    it.each([
-      'https://github.com/owner/repo/tree/main',
-      'https://github.com/owner/repo/extra',
-    ])('%s', (url) => {
-      expect(parseGitHubUrl(url).ok).toBe(false)
-    })
   })
 
   it('includes an error message when rejecting', () => {
@@ -94,12 +80,9 @@ describe('shouldIgnorePath', () => {
   })
 
   describe('ignores lock files at any depth', () => {
-    it.each(['package-lock.json', 'yarn.lock', 'apps/web/pnpm-lock.yaml'])(
-      '%s',
-      (path) => {
-        expect(shouldIgnorePath(path)).toBe(true)
-      },
-    )
+    it.each(['package-lock.json', 'yarn.lock', 'apps/web/pnpm-lock.yaml'])('%s', (path) => {
+      expect(shouldIgnorePath(path)).toBe(true)
+    })
   })
 
   describe('ignores images, videos, fonts and binaries', () => {
@@ -164,10 +147,7 @@ describe('filterRepoFiles', () => {
     })
 
     it('skips a file of 102,401 bytes', () => {
-      const result = filterRepoFiles([
-        file('src/index.ts'),
-        file('src/too-big.ts', 102_401),
-      ])
+      const result = filterRepoFiles([file('src/index.ts'), file('src/too-big.ts', 102_401)])
       expect(result).toEqual({ ok: true, files: [file('src/index.ts')] })
     })
   })
@@ -193,9 +173,7 @@ describe('filterRepoFiles', () => {
 
     it('does not count files skipped for size', () => {
       const small = sourceFiles(150)
-      const big = Array.from({ length: 100 }, (_, i) =>
-        file(`data/big-${i}.json`, 200_000),
-      )
+      const big = Array.from({ length: 100 }, (_, i) => file(`data/big-${i}.json`, 200_000))
       expect(filterRepoFiles([...small, ...big])).toEqual({
         ok: true,
         files: small,
@@ -204,9 +182,7 @@ describe('filterRepoFiles', () => {
 
     it('does not count ignored files', () => {
       const kept = sourceFiles(150)
-      const ignored = Array.from({ length: 300 }, (_, i) =>
-        file(`node_modules/pkg/file-${i}.js`),
-      )
+      const ignored = Array.from({ length: 300 }, (_, i) => file(`node_modules/pkg/file-${i}.js`))
       expect(filterRepoFiles([...kept, ...ignored])).toEqual({
         ok: true,
         files: kept,
