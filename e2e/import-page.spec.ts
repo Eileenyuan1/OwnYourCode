@@ -24,6 +24,7 @@ test.describe('import page when signed in', () => {
   test('shows the import form and the signed in user', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Import a GitHub repo' })).toBeVisible()
     await expect(page.getByLabel('GitHub repository URL')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Import' })).toBeEnabled()
     await expect(page.getByText('E2E', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
   })

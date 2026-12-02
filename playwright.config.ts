@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 const port = 3100
 
 // Test-only secret, shared with e2e/sign-in.ts to build session cookies.
-export const e2eAuthSecret = 'e2e-only-secret-not-for-production'
+// CI passes a random one per run, so the fallback string never signs anything outside a laptop.
+export const e2eAuthSecret = process.env.E2E_AUTH_SECRET ?? 'e2e-only-secret-not-for-production'
 
 // Playwright requires a default export for its config file.
 export default defineConfig({
