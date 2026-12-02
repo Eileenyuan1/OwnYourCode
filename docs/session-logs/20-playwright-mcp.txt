@@ -1,0 +1,45 @@
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Opus 5.5 · Claude Enterprise
+ ▝▝   ▝▝   ~/Desktop/NEU/GitHub/ownyourcode
+
+
+❯ Use the playwright MCP to open http://localhost:3000 and tell me what the     
+  home page shows.                                                              
+
+  Read 1 file, called playwright 2 times, ran 1 shell command (ctrl+o to expand)
+
+⏺ I opened http://localhost:3000 with the Playwright MCP. The page loads with
+  the title "OwnYourCode". It's the signed-out landing page:
+
+  Header: the "OwnYourCode" name and a Sign in with GitHub button.
+
+  Hero
+  - Heading: "Explain the code you shipped."
+  - Text: "Built a project with AI and not sure you could defend it in an
+    interview? OwnYourCode reads your GitHub repo and teaches you your own code,
+    then tests you on it."
+  - Button: Get started with GitHub
+
+  What you can do: four feature cards, each marked Coming soon:
+  1. Learn mode: Claude explains each topic using your own files, cites every
+     claim, then quizzes you.
+  2. AI mock interview: questions based on your code, with each answer marked
+     consistent, contradicts the code, or unclear.
+  3. Peer mock: a classmate interviews you with AI-prepared questions and
+     reference answers, and you see their ratings.
+  4. Mastery tracking: a 0 to 100 score per topic that tells you what to review
+     next.
+
+  How it works: three numbered steps:
+  1. Sign in with GitHub and paste a public repo URL.
+  2. OwnYourCode reads the real code and maps it into 4 to 8 topics.
+  3. Learn each topic, then practice explaining it in a mock interview.
+
+  The browser console has no errors, only normal dev server messages. The
+  Next.js Dev Tools button is also on the page.
+
+  The Playwright MCP saved its snapshot and console log in a new folder,
+  .playwright-mcp/, which git now shows as untracked. You can delete it or add
+  it to .gitignore so it doesn't get committed by accident.
+
+✻ Crunched for 25s · done 1:26 PM

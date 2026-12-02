@@ -54,3 +54,6 @@ next-env.d.ts
 
 # claude code worktrees (other checkouts of this repo)
 /.claude/worktrees/
+
+# Playwright MCP browser output
+/.playwright-mcp/

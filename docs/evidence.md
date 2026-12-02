@@ -6,7 +6,7 @@
 | Skills, v1 to v2 | [.claude/skills/](../.claude/skills/); `/tdd-feature` v2 in [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24) |
 | Skill use | logs [13](session-logs/13-security-review-and-create-pr.txt), [14](session-logs/14-worktree-tdd-mastery.txt), [15](session-logs/15-worktree-tdd-peer-mock.txt), [16](session-logs/16-review-mastery-and-peer-mock.txt), [17](session-logs/17-worktree-prisma-save-repo.txt), [19](session-logs/19-review-save-repo.txt) |
 | Hooks | [.claude/settings.json](../.claude/settings.json); log [18](session-logs/18-hooks-demo.txt) |
-| MCP | [.mcp.json](../.mcp.json) |
+| MCP | [.mcp.json](../.mcp.json); log [20](session-logs/20-playwright-mcp.txt) |
 | Agent | [security-reviewer](../.claude/agents/security-reviewer.md); logs 13, 15, 16, 17 |
 | Worktrees, parallel work | logs 14, 15, 17; [#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25), [#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30), [#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32) |
 | Writer/reviewer, C.L.E.A.R., AI disclosure | teammate reviews on [#18](https://github.com/Eileenyuan1/OwnYourCode/pull/18), [#19](https://github.com/Eileenyuan1/OwnYourCode/pull/19), [#22](https://github.com/Eileenyuan1/OwnYourCode/pull/22), [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24), [#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25), [#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30), [#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32); Claude review bot on every PR |
@@ -17,4 +17,4 @@
 | Sprints, standups, retros | [sprints/](sprints/) |
 | Issues, PRs | [issues](https://github.com/Eileenyuan1/OwnYourCode/issues?q=is%3Aissue), [PRs](https://github.com/Eileenyuan1/OwnYourCode/pulls?q=is%3Apr) |
 
-Not done: auto-memory screenshot, MCP usage log, blog, video, reflections, showcase form. Bonus: the app agent uses the Anthropic SDK tool runner, not the Claude Agent SDK.
+Not done: auto-memory screenshot, blog, video, reflections, showcase form. Bonus: the app agent uses the Anthropic SDK tool runner, not the Claude Agent SDK.
