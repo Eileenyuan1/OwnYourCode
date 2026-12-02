@@ -1,7 +1,6 @@
 # Sprint 3
 
 **Dates:** 8 to 13 December 2026
-**Status:** Planned.
 **Board:** [OwnYourCode project](https://github.com/users/Eileenyuan1/projects/2)
 **Goal:** Learn mode, AI mock, Peer mock, and mastery on screen.
 

@@ -1,7 +1,6 @@
 # Sprint 2
 
 **Dates:** 1 to 7 December 2026
-**Status:** Done.
 **Board:** [OwnYourCode project](https://github.com/users/Eileenyuan1/projects/2)
 **Goal:** Ship the Project 3 tooling, GitHub sign-in, and the AI groundwork, so Sprint 3 can build the AI features on a saved repo.
 

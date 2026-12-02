@@ -109,4 +109,4 @@ Without a classmate, a student uses AI Mock alone.
 
 ## 8. Tech Stack
 
-Next.js 16 (App Router) + TypeScript · PostgreSQL + Prisma · Auth.js · Claude Agent SDK · Vercel · Vitest (unit/integration, mocked AI) · Playwright (E2E)
+Next.js 16 (App Router) + TypeScript · PostgreSQL + Prisma · Auth.js · Anthropic TypeScript SDK (tool runner agent) · Vercel · Vitest (unit/integration, mocked AI) · Playwright (E2E)
