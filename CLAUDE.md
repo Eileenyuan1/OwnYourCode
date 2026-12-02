@@ -24,11 +24,13 @@ npm run typecheck      # Generate route types, then tsc --noEmit
 npm test               # Vitest unit and integration tests
 npm run test:coverage  # Vitest with the 70% coverage gate
 npm run test:e2e       # Playwright E2E against a production build
+npx prisma validate    # Check prisma/schema.prisma (CI runs this)
+npx prisma migrate dev --name <change>  # New migration after a schema change (needs DATABASE_URL)
 ```
 
 ## Tech Stack
 
-Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (planned), Auth.js with GitHub OAuth (planned), Claude Agent SDK (planned), Vitest + Playwright, Prettier, GitHub Actions, Vercel.
+Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL (Neon) + Prisma 7 with the `pg` driver adapter, Auth.js with GitHub OAuth, Claude Agent SDK (planned), Vitest + Playwright, Prettier, GitHub Actions, Vercel.
 
 ## Architecture
 
@@ -40,6 +42,9 @@ Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (p
 - `app/`: Next.js App Router pages and layouts
 - `lib/rules/`: Business logic as pure functions (for TDD)
 - `lib/ai/`: Claude API wrapper (`claude.ts`, single point for mocking) and read-only agent tools (`repo-tools.ts`)
+- `lib/db/`: thin Prisma wrapper; `client.ts` (lazy `getDb()`, reads `DATABASE_URL`) and per user stores such as `repos.ts`
+- `lib/generated/prisma/`: Prisma client generated on `npm ci`; gitignored, never edit by hand
+- `prisma/`: `schema.prisma` and committed `migrations/`
 - `docs/`: Documentation
 - `public/`: Static assets
 
@@ -47,6 +52,7 @@ Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL + Prisma (p
 - **Business rules:** Implement in `lib/rules/` as pure functions so they can be thoroughly unit tested
 - **API routes:** Keep thin; delegate to rules and services
 - **Claude calls:** All go through a single wrapper in `lib/ai/` to enable easy mocking in tests
+- **Database access:** Only `lib/db/` imports Prisma. Every query that reads user data filters by the signed in `userId` (A01). Services depend on store types (e.g. `RepoStore`), so unit tests use in memory fakes; `lib/db/*.test.ts` run real SQL on PGlite with the committed migrations
 
 ## Coding Conventions
 

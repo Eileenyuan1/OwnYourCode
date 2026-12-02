@@ -7,11 +7,20 @@ OwnYourCode helps students learn and explain their own GitHub projects through A
 ## Local setup
 
 ```bash
-npm ci
+npm ci                    # also runs `prisma generate` into lib/generated/prisma
+npx prisma migrate deploy # apply migrations to the database in DATABASE_URL
 npm run dev
 ```
 
 Also: `brew install gitleaks` (pre-commit secrets scan) and `npx playwright install chromium`.
+
+### Database
+
+PostgreSQL through Prisma 7 (`prisma/schema.prisma`, config in `prisma.config.ts`). Production uses Neon; locally any Postgres works, for example a free Neon branch or `docker run -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres`. The Prisma CLI does not read `.env.local`, so export `DATABASE_URL` in your shell before running `prisma` commands.
+
+- Change the schema: edit `prisma/schema.prisma`, then `npx prisma migrate dev --name <change>` and commit the new folder in `prisma/migrations/`.
+- Tests never need a database: `lib/db/repos.test.ts` runs the committed migrations on PGlite, an in process Postgres.
+- Vercel runs `npm run vercel-build`. Only production deploys (`VERCEL_ENV=production`, i.e. `main`) apply migrations with `prisma migrate deploy` before `next build`, and a failed migration stops the deploy. Preview deploys only build, so an unmerged PR never migrates the production database, and previews build even without `DATABASE_URL`. This gates migrations only: in Vercel, scope `DATABASE_URL` and `DIRECT_URL` to Production, and give Preview its own Neon branch (or no database), so preview code never reads or writes production data at runtime.
 
 ## Checks
 
@@ -32,8 +41,8 @@ flowchart LR
   app --> services[lib/services]
   services --> github[lib/github: GitHub REST API]
   services --> ai[lib/ai: Claude wrapper + read-only repo tools]
-  services --> db[(PostgreSQL via Prisma, planned)]
-  app --> auth[Auth.js GitHub OAuth, planned]
+  services --> db[(lib/db: PostgreSQL on Neon via Prisma)]
+  app --> auth[Auth.js GitHub OAuth]
 ```
 
 ## CI/CD
@@ -49,17 +58,20 @@ flowchart LR
 | `AUTH_SECRET` | Yes | Encrypts the session cookie (`openssl rand -base64 32`) |
 | `AUTH_GITHUB_ID` | Yes | GitHub OAuth App client ID |
 | `AUTH_GITHUB_SECRET` | Yes | GitHub OAuth App client secret |
+| `DATABASE_URL` | Yes | PostgreSQL connection string (Neon pooled URL in production); server only, never `NEXT_PUBLIC_*` |
+| `DIRECT_URL` | No | Unpooled Neon URL for `prisma migrate`; falls back to `DATABASE_URL` |
 | `GITHUB_TOKEN` | No | Raises the GitHub API rate limit for repo imports |
 | `ANTHROPIC_API_KEY` | For AI features | Claude API key; only `lib/ai/claude.ts` reads it |
 
-Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callback/github`). Production: Vercel environment variables, with a separate OAuth App. E2E sets its own test secret in `playwright.config.ts`.
+Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callback/github`). Production: Vercel environment variables, with a separate OAuth App. E2E sets its own test secret in `playwright.config.ts` and runs without a database: the pages it tests and the URL errors it checks never open a connection, because `lib/db/client.ts` connects on first use.
 
 ## Documentation
 
 - [PRD](docs/PRD.md)
 - [Agent instructions](CLAUDE.md)
 - [Security and Definition of Done](docs/security.md)
-- [Plan](docs/plans/repo-import-page.md)
+- [Plan: repo import page](docs/plans/repo-import-page.md)
+- [Plan: save imported repos](docs/plans/save-imported-repo.md)
 - [Session log](docs/session-log.md)
 - [HW4 reflection](docs/hw4-reflection.md)
 - [Sprint 1](docs/sprints/sprint-1.md)

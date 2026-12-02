@@ -15,7 +15,8 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "prepare": "git config core.hooksPath .githooks || true",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = production ]; then prisma migrate deploy; fi && next build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
