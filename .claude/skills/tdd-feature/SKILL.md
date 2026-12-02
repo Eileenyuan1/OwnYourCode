@@ -3,13 +3,21 @@ name: tdd-feature
 description: Implement a PRD rule or issue with red, green, refactor TDD, one commit per phase.
 ---
 
-# TDD feature (v1)
+# TDD feature (v2)
 
 Target: `$ARGUMENTS` (issue number or PRD section).
 
-1. **Plan:** list each acceptance criterion and edge case. Ask if anything is ambiguous. Rules go in `lib/rules/<name>.ts`, tests in `<name>.test.ts`.
-2. **Red:** write tests only. `npm test` must fail for the right reason. Ask the user to commit `test: ...`.
-3. **Green:** minimal code until `npm test` passes. Ask the user to commit `feat: ...`.
-4. **Refactor:** clean up; `npm test`, `npm run lint`, `npm run typecheck` pass. Ask the user to commit `refactor: ...`.
+1. **Plan:** list each acceptance criterion and edge case. Ask if anything is ambiguous; if you decide something yourself, say so in the test name (e.g. "(team decision)"). Rules go in `lib/rules/<name>.ts`, tests in `<name>.test.ts`.
+2. **Red:** write tests and a stub that throws `not implemented`. `npm test` must fail with that error, not a syntax or import error. Commit `test: ... (#issue)`.
+3. **Green:** minimal code until `npm test` passes. Commit `feat: ... (#issue)`.
+4. **Refactor:** only if something is worth cleaning; `npm test`, `npm run lint`, `npm run typecheck` pass. Commit `refactor: ... (#issue)`.
 
-Never call the real Claude API in tests. Never edit a test to make it pass without asking. Never commit.
+Commits: make them yourself only if the user has said you may commit; otherwise stop at each phase and ask the user to commit.
+
+A test that fails in green is the code's problem by default. If the test itself is wrong (bad fixture, wrong count), fix it in the green commit and explain it in the commit message; never weaken an assertion to make code pass.
+
+Never call the real Claude API in tests. Mock `lib/ai/`.
+
+## Changelog
+
+- v2: commit permission follows the user's instruction (v1 always refused, which blocked an authorized session); stub must throw `not implemented` so red fails for the right reason; rule for fixing a wrong test, from the #11 run where a fixture built 3 topics instead of 4.

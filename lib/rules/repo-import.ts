@@ -111,7 +111,7 @@ export type RepoFile = { path: string; size: number }
 
 export type FilterRepoFilesResult = { ok: true; files: RepoFile[] } | { ok: false; error: string }
 
-const MAX_FILE_SIZE = 102_400
+export const MAX_FILE_SIZE = 102_400
 const MAX_FILE_COUNT = 200
 
 export function filterRepoFiles(files: RepoFile[]): FilterRepoFilesResult {

@@ -31,7 +31,7 @@ flowchart LR
   app --> rules[lib/rules: pure business rules]
   app --> services[lib/services]
   services --> github[lib/github: GitHub REST API]
-  services --> ai[lib/ai: Claude wrapper, planned]
+  services --> ai[lib/ai: Claude wrapper + read-only repo tools]
   services --> db[(PostgreSQL via Prisma, planned)]
   app --> auth[Auth.js GitHub OAuth, planned]
 ```
@@ -50,6 +50,7 @@ flowchart LR
 | `AUTH_GITHUB_ID` | Yes | GitHub OAuth App client ID |
 | `AUTH_GITHUB_SECRET` | Yes | GitHub OAuth App client secret |
 | `GITHUB_TOKEN` | No | Raises the GitHub API rate limit for repo imports |
+| `ANTHROPIC_API_KEY` | For AI features | Claude API key; only `lib/ai/claude.ts` reads it |
 
 Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callback/github`). Production: Vercel environment variables, with a separate OAuth App. E2E sets its own test secret in `playwright.config.ts`.
 
