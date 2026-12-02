@@ -102,12 +102,14 @@ export function joinSession(
   token: string,
   now: Date,
 ): PeerMockResult<{ session: PeerMockSession }> {
-  if (session.status === 'completed') return fail('session_completed')
+  // Check the token before any session state, so a caller without a valid
+  // link learns nothing about who joined or whether the session finished.
   if (!session.invite) return fail('no_invite')
-  if (userId === session.candidateId) return fail('candidate_cannot_interview')
-  if (session.interviewerId !== null) return fail('interviewer_already_joined')
   if (!tokensMatch(session.invite.token, token)) return fail('invalid_token')
   if (isInviteExpired(session.invite, now)) return fail('invite_expired')
+  if (session.status === 'completed') return fail('session_completed')
+  if (userId === session.candidateId) return fail('candidate_cannot_interview')
+  if (session.interviewerId !== null) return fail('interviewer_already_joined')
   return { ok: true, session: { ...session, interviewerId: userId, status: 'in_progress' } }
 }
 
@@ -168,7 +170,11 @@ export function revokeInterviewer(
   userId: string,
 ): PeerMockResult<{ session: PeerMockSession }> {
   if (userId !== session.candidateId) return fail('not_candidate')
-  return { ok: true, session: { ...session, interviewerId: null, invite: null } }
+  const revoked = { ...session, interviewerId: null, invite: null }
+  // A completed session is read-only, so its ratings stay. Otherwise drop the
+  // revoked interviewer's ratings so a new interviewer starts from scratch.
+  if (session.status === 'completed') return { ok: true, session: revoked }
+  return { ok: true, session: { ...revoked, status: 'not_started', ratings: {} } }
 }
 
 export function toMasteryOutcome(rating: PeerRating): PeerMasteryOutcome {
