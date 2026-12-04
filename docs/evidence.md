@@ -4,10 +4,11 @@
 |---|---|
 | CLAUDE.md, @imports, evolution | [CLAUDE.md](../CLAUDE.md); `git log -- CLAUDE.md` |
 | Auto-memory | [memory.png](evidence/memory.png), [memory-folder.png](evidence/memory-folder.png) |
-| Skills, v1 to v2 | [.claude/skills/](../.claude/skills/); `/tdd-feature` v2 in [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24) |
+| Skills, v1 to v2 | [.claude/skills/](../.claude/skills/); `/tdd-feature` [v1](../.claude/skills/tdd-feature/SKILL.v1.md) and [v2](../.claude/skills/tdd-feature/SKILL.md); v1 run on #11 log [25](session-logs/25-tdd-feature-v1-peixin.txt), v2 run on #26 log [26](session-logs/26-tdd-feature-v2-peixin.txt) |
 | Skill use | logs [13](session-logs/13-security-review-and-create-pr.txt), [14](session-logs/14-worktree-tdd-mastery.txt), [15](session-logs/15-worktree-tdd-peer-mock.txt), [16](session-logs/16-review-mastery-and-peer-mock.txt), [17](session-logs/17-worktree-prisma-save-repo.txt), [19](session-logs/19-review-save-repo.txt) |
 | Hooks | [.claude/settings.json](../.claude/settings.json); log [18](session-logs/18-hooks-demo.txt) |
-| MCP | [.mcp.json](../.mcp.json); log [20](session-logs/20-playwright-mcp.txt) |
+| MCP | [.mcp.json](../.mcp.json); [setup](hw5/mcp-setup.md); logs [20](session-logs/20-playwright-mcp.txt), [22](session-logs/22-playwright-mcp-peixin.txt) |
+| HW5 retrospective | [Peixin](hw5/retrospective-peixin.md) |
 | Agent | [security-reviewer](../.claude/agents/security-reviewer.md); logs 13, 15, 16, 17 |
 | Worktrees, parallel work | logs 14, 15, 17; [#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25), [#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30), [#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32) |
 | Writer/reviewer, C.L.E.A.R., AI disclosure | teammate reviews on [#18](https://github.com/Eileenyuan1/OwnYourCode/pull/18), [#19](https://github.com/Eileenyuan1/OwnYourCode/pull/19), [#22](https://github.com/Eileenyuan1/OwnYourCode/pull/22), [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24), [#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25), [#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30), [#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32); Claude review bot on every PR |
