@@ -1,0 +1,228 @@
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Opus 5.5 · Claude Enterprise
+ ▝▝   ▝▝   <worktree>
+
+
+❯ /tdd-feature 26                                                               
+
+  Listed 2 directories, ran 3 shell commands (ctrl+o to expand)
+
+⏺ Reading issue #26 and the current actions. Next I'll ask you a few questions
+  about scope before writing tests.
+
+⏺ User answered Claude's questions:
+  ⎿  · #26 rate limit: what limits per user? (Vercel is serverless, so the 
+     counts must live in Postgres, not memory.) → Import 10/h, AI 20/h 
+     (Recommended)
+     · The issue comment asks to also stop concurrent knowledge map generations 
+     for one repo. Include that in #26? → Yes, per user cap (Recommended)
+
+⏺ CLAUDE.md says one worktree per issue, so I'll create a feat/rate-limit
+  worktree from main. That keeps your uncommitted HW5 files in this one
+  untouched.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Entering worktree(<worktree>)
+  ⎿  Switched to worktree on branch feat/rate-limit
+     <worktree>
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ The rate-limit rule is planned with its policies and edge cases settled, and
+  the wiring follows in a second cycle; I'm writing the first red test for the
+  rule now. · summary
+
+⏺ Write(lib/rules/rate-limit.ts)
+  ⎿  Wrote 42 lines to lib/rules/rate-limit.ts
+      1 export type RateLimitBucket = 'import' | 'ai'
+      2 
+      3 export type RateLimitPolicy = {
+      4   /** Requests allowed per user in one sliding window. */
+      5   limit: number
+      6   windowMs: number
+      7   /** Requests one user may have running at once; no cap when abs
+        ent. */
+      8   maxConcurrent?: number
+      9 }
+     … +33 lines (ctrl+o to expand)
+
+⏺ Write(lib/rules/rate-limit.test.ts)
+  ⎿  Wrote 191 lines to lib/rules/rate-limit.test.ts
+      1 import { describe, expect, it } from 'vitest'
+      2 import {
+      3   checkRateLimit,
+      4   IN_FLIGHT_STALE_MS,
+      5   RATE_LIMITS,
+      6   rateLimitMessage,
+      7   type RateLimitEvent,
+      8   type RateLimitPolicy,
+      9 } from './rate-limit'
+     … +182 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All 23 behavior tests fail with not implemented (the 2 constant checks already
+  pass). Committing red.
+
+  No result recorded for 1 call (ctrl+o to expand)
+  ⎿  $ git add lib/rules/rate-limit.ts lib/rules/rate-limit.test.ts && git commit -q -m "test: per user rate limit rule (#26)
+     Sliding window per bucket (import 10/h, ai 20/h with one request in flight),…
+  ⎿  Interrupted · What should Claude do instead?
+  ⎿  Interrupted · What should Claude do instead?
+
+✻ Cooked for 1m 49s · done 1:09 PM
+
+❯ /export                                                                       
+  ⎿  Conversation exported to:
+     <worktree>/2026-12-04-130955-command-messagetdd-featurecommand-message.txt
+
+❯ Don't commit. Stop after each phase and I'll commit myself. Continue          
+  /tdd-feature 26 from red.                                                     
+
+⏺ Skill(tdd-feature)
+  ⎿  Successfully loaded skill
+
+⏺ Entering worktree(<worktree>)
+  ⎿  Switched to worktree on branch feat/rate-limit
+     <worktree>
+
+  Ran 3 shell commands, wrote 1 memory (ctrl+o to expand)
+
+⏺ I've stopped at red and haven't committed anything. Red isn't committed yet
+  either, so I won't start green until you do. Otherwise the stub and the real
+  code would land in the same commit.
+
+  Red status: 23 tests in lib/rules/rate-limit.test.ts fail, all with Error: not
+  implemented. No syntax or import errors. The 2 tests that pass only check the
+  RATE_LIMITS constants.
+
+  To commit red from the feat-rate-limit worktree:
+
+  git add lib/rules/rate-limit.ts lib/rules/rate-limit.test.ts
+  git commit -m "test: per user rate limit rule (#26)
+
+  Sliding window per bucket (import 10/h, ai 20/h with one request in flight),
+  stale in flight requests, retry time, and friendly messages. Stub throws.
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+
+  Your /export saved
+  2026-12-04-130955-command-messagetdd-featurecommand-message.txt at the root of
+  that worktree. Leave it out of this commit. Before it becomes
+  docs/session-logs/26-tdd-feature-v2-eileen.txt, it needs the local paths
+  redacted.
+
+  From now on in /tdd-feature runs I won't commit and will stop after each
+  phase; I saved that to memory. Tell me once red is committed and I'll start
+  green.
+
+✻ Churned for 22s · done 1:16 PM
+
+❯ /export                                                                       
+  ⎿  Conversation exported to:
+     <worktree>/2026-12-04-131701-command-messagetdd-featurecommand-message.txt
+
+❯ Red is committed. Continue to green, then stop.                               
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(lib/rules/rate-limit.ts)
+  ⎿  Added 34 lines, removed 7 lines
+      27  export const IN_FLIGHT_STALE_MS = 10 * 60 * 1000
+      28  
+      29  export function checkRateLimit(
+      30 -  _events: RateLimitEvent[],                                   
+      31 -  _policy: RateLimitPolicy,                                    
+      32 -  _now: Date,                                                  
+      30 +  events: RateLimitEvent[],                                    
+      31 +  policy: RateLimitPolicy,                                     
+      32 +  now: Date,                                                   
+      33  ): RateLimitDecision {
+      34 -  throw new Error('not implemented')                           
+      34 +  const nowMs = now.getTime()                                  
+      35 +                                                               
+      36 +  // A request exactly one window old has left the window.     
+      37 +  const inWindow = events                                      
+      38 +    .map((event) => event.startedAt.getTime())                 
+      39 +    .filter((startedMs) => nowMs - startedMs < policy.windowMs)
+      40 +  if (inWindow.length >= policy.limit) {                       
+      41 +    const oldestMs = Math.min(...inWindow)                     
+      42 +    const retryAfterSeconds = Math.max(1, Math.ceil((oldestMs +
+         + policy.windowMs - nowMs) / 1000))                             
+      43 +    return { allowed: false, reason: 'rate', retryAfterSeconds 
+         +}                                                              
+      44 +  }                                                            
+      45 +                                                               
+      46 +  if (policy.maxConcurrent !== undefined) {                    
+      47 +    const running = events.filter(                             
+      48 +      (event) =>                                               
+      49 +        event.finishedAt === null && nowMs - event.startedAt.ge
+         +tTime() < IN_FLIGHT_STALE_MS,                                  
+      50 +    ).length                                                   
+      51 +    if (running >= policy.maxConcurrent) return { allowed: fals
+         +e, reason: 'concurrent' }                                      
+      52 +  }                                                            
+      53 +                                                               
+      54 +  return { allowed: true }                                     
+      55  }
+      56  
+      57 +const NOUNS: Record<RateLimitBucket, string> = { import: 'impor
+         +ts', ai: 'AI requests' }                                       
+      58 +                                                               
+      59  export function rateLimitMessage(
+      38 -  _bucket: RateLimitBucket,                                    
+      39 -  _decision: Exclude<RateLimitDecision, { allowed: true }>,    
+      60 +  bucket: RateLimitBucket,                                     
+      61 +  decision: Exclude<RateLimitDecision, { allowed: true }>,     
+      62  ): string {
+      41 -  throw new Error('not implemented')                           
+      63 +  if (decision.reason === 'concurrent') {                      
+      64 +    return 'Another AI request is still running. Please wait fo
+         +r it to finish.'                                               
+      65 +  }                                                            
+      66 +  const minutes = Math.ceil(decision.retryAfterSeconds / 60)   
+      67 +  const unit = minutes === 1 ? 'minute' : 'minutes'            
+      68 +  return `Too many ${NOUNS[bucket]}. Please try again in ${minu
+         +tes} ${unit}.`                                                 
+      69  }
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ Green is done and I've stopped. Nothing is committed.
+
+  What changed: only lib/rules/rate-limit.ts, where checkRateLimit and
+  rateLimitMessage are now implemented.
+  - Window: a request counts if it started less than one window ago. At the
+    limit it's rejected with retryAfterSeconds, which is when the oldest request
+    in the window drops out, rounded up and at least 1.
+  - Running requests: if the policy has maxConcurrent, unfinished requests
+    younger than 10 minutes count as running. If both limits are hit, the rate
+    reason is reported first.
+  - Message: the wait is rounded up to whole minutes, with "1 minute" in the
+    singular.
+
+  Checks:
+  - npm test: all 410 tests in 24 files pass, including the 25 rate limit tests.
+  - npm run typecheck passes.
+  - ESLint is clean on both files.
+  - No test needed fixing in green.
+
+  To commit green:
+
+  git add lib/rules/rate-limit.ts
+  git commit -m "feat: per user rate limit rule (#26)
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+
+  I don't think a refactor is needed here; the code is short.
+
+  This covers only the first acceptance criterion of #26, the rule. Nothing
+  calls it yet: neither action applies it before GitHub or Claude, there's no
+  table to store requests, and no error is shown when someone is over the limit.
+  That's the second cycle I planned (table, store, both actions), with red and
+  green again and a stop after each phase. Tell me when green is committed and
+  whether to start it.
+
+  Leave the two /export files at the worktree root out of commits.
+
+✻ Cooked for 31s · done 1:17 PM

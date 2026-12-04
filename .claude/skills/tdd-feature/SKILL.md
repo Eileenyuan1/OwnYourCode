@@ -21,3 +21,7 @@ Never call the real Claude API in tests. Mock `lib/ai/`.
 ## Changelog
 
 - v2: commit permission follows the user's instruction (v1 always refused, which blocked an authorized session); stub must throw `not implemented` so red fails for the right reason; rule for fixing a wrong test, from the #11 run where a fixture built 3 topics instead of 4.
+
+Evidence of the two runs:
+- v1 on #11: docs/session-logs/25-tdd-feature-v1-peixin.txt
+- v2 on #26: docs/session-logs/26-tdd-feature-v2-peixin.txt
