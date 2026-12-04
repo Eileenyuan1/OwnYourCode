@@ -1,6 +1,6 @@
  ▐▛███▛█   Claude Code v2.1.325
 ▝▜██████▀  Opus 5.5 · Claude Enterprise
- ▝▝   ▝▝   ~/Desktop/NEU/GitHub/ownyourcode
+ ▝▝   ▝▝   <repo>
 
 
 ❯ /review-pr feat/mastery-rules                                                 
@@ -101,7 +101,7 @@
 
   **Session log**
   - No real secrets, emails or API keys.
-  - Home paths appear only as `~/ownyourcode-*`, not absolute.
+  - Home paths appear only as `<repo>-*`, not absolute.
   - The GitHub handle `Eileenyuan1` appears, which is public and acceptable.
 
   Files:

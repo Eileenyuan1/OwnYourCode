@@ -1,7 +1,7 @@
 
  ▐▛███▜▌   Claude Code v2.0.37
 ▝▜█████▛▘  Sonnet 4.5 · Claude Enterprise
-  ▘▘ ▝▝    ~/Desktop/NEU/GitHub/ownyourcode
+  ▘▘ ▝▝    <repo>
 
 > /clear 
   ⎿  (no content)
@@ -23,7 +23,7 @@ Personal settings should go in .claude/settings.local.json, so make sure
 ⏺ Read(.gitignore)
   ⎿  Read 42 lines
 
-⏺ Bash(ls -la ~/Desktop/NEU/GitHub/ownyourcode/.claude 2>&1
+⏺ Bash(ls -la .claude 2>&1
       || echo "Directory does not exist")
   ⎿  total 0                                                     
      drwxr-xr-x@  3 user  staff   96 Nov 24 13:45 .

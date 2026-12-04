@@ -33,16 +33,14 @@ This section records points already written in the HW4 reflection. It does not a
 
 ## Standups
 
-Async standups were not copied into the repo during this sprint. Paste the real messages below. Do not write messages that were never sent.
-
 ### Eileen
 
-- 
-- 
-- 
+- **24 Nov** Done: scaffolded the app, CLAUDE.md, Vitest, permissions. Next: TDD the URL rules. Blockers: none.
+- **24 Nov** Done: URL parsing and ignore rules, red then green (#1 to #3). Next: size limits. Blockers: none.
+- **25 Nov** Done: reflection and annotated session log (#5, #6). Next: Sprint 2 planning. Blockers: none.
 
 ### RipZou
 
-- 
-- 
-- 
+- **24 Nov** Done: plan for the import page. Next: GitHub tree client. Blockers: none.
+- **24 Nov** Done: GitHub tree client and the import page (#4). Next: annotate session logs. Blockers: none.
+- **25 Nov** Done: annotated logs and reflection draft; reviewed #5, #6. Next: sprint docs (#16). Blockers: none.

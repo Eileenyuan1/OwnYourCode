@@ -1,12 +1,12 @@
 ▗ ▗   ▖ ▖  Claude Code v2.1.334
            Opus 5.5 · Claude Pro
- ▘▘   ▝▝   ~/ownyourcode-peer-mock
+ ▘▘   ▝▝   <worktree>
 
 
 !  git worktree list                                                            
-  ⎿  ~/ownyourcode            618cd1a [main]
-     ~/ownyourcode-mastery    3cf4dc7 [feat/mastery-rules]
-     ~/ownyourcode-peer-mock  618cd1a [feat/peer-mock-rules
+  ⎿  <repo>            618cd1a [main]
+     <worktree>    3cf4dc7 [feat/mastery-rules]
+     <worktree>  618cd1a [feat/peer-mock-rules
      ]
 
 ⏺ You have three worktrees:
@@ -551,7 +551,7 @@ Prisma and sign-in merge. Start with Step 1 Plan only; do not write code yet.)
 ✻ Sautéed for 4s · done 18:27
 
 ❯ /export docs/session-logs/15-worktree-tdd-peer-mock.txt                       
-  ⎿  Conversation exported to ~/ownyourcode-peer-mock/docs/sessi
+  ⎿  Conversation exported to <worktree>/docs/sessi
      on-logs/15-worktree-tdd-peer-mock.txt
 
 !  sed -i '' 's#~#~#g'                                          
