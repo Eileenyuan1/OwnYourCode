@@ -27,16 +27,43 @@ export const RATE_LIMITS: Record<RateLimitBucket, RateLimitPolicy> = {
 export const IN_FLIGHT_STALE_MS = 10 * 60 * 1000
 
 export function checkRateLimit(
-  _events: RateLimitEvent[],
-  _policy: RateLimitPolicy,
-  _now: Date,
+  events: RateLimitEvent[],
+  policy: RateLimitPolicy,
+  now: Date,
 ): RateLimitDecision {
-  throw new Error('not implemented')
+  const nowMs = now.getTime()
+
+  // A request exactly one window old has left the window.
+  const inWindow = events
+    .map((event) => event.startedAt.getTime())
+    .filter((startedMs) => nowMs - startedMs < policy.windowMs)
+  if (inWindow.length >= policy.limit) {
+    const oldestMs = Math.min(...inWindow)
+    const retryAfterSeconds = Math.max(1, Math.ceil((oldestMs + policy.windowMs - nowMs) / 1000))
+    return { allowed: false, reason: 'rate', retryAfterSeconds }
+  }
+
+  if (policy.maxConcurrent !== undefined) {
+    const running = events.filter(
+      (event) =>
+        event.finishedAt === null && nowMs - event.startedAt.getTime() < IN_FLIGHT_STALE_MS,
+    ).length
+    if (running >= policy.maxConcurrent) return { allowed: false, reason: 'concurrent' }
+  }
+
+  return { allowed: true }
 }
 
+const NOUNS: Record<RateLimitBucket, string> = { import: 'imports', ai: 'AI requests' }
+
 export function rateLimitMessage(
-  _bucket: RateLimitBucket,
-  _decision: Exclude<RateLimitDecision, { allowed: true }>,
+  bucket: RateLimitBucket,
+  decision: Exclude<RateLimitDecision, { allowed: true }>,
 ): string {
-  throw new Error('not implemented')
+  if (decision.reason === 'concurrent') {
+    return 'Another AI request is still running. Please wait for it to finish.'
+  }
+  const minutes = Math.ceil(decision.retryAfterSeconds / 60)
+  const unit = minutes === 1 ? 'minute' : 'minutes'
+  return `Too many ${NOUNS[bucket]}. Please try again in ${minutes} ${unit}.`
 }
