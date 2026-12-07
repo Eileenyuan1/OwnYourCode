@@ -10,6 +10,8 @@ The second gap was about test changes. A test intended to report three validatio
 
 On issue #26, the skill began by asking two scope questions before writing any tests: what limits to use per user, and whether to cap concurrent AI requests. I chose 10 imports and 20 AI requests per hour, with one AI request in flight at a time. All 23 new behavior tests then failed at the stub, and all 25 rate limit tests passed after implementation without any changes to the tests. Claude also judged that the code was short enough that no refactor was needed, so there was no empty refactor commit. One ambiguity remained. Claude attempted to commit based on a permission saved from an earlier session. After I said not to commit, it stopped after every phase and waited for me. In a future revision, I would make clear whether saved permissions apply to the current task.
 
+The main lesson was that a skill should be revised from real runs rather than written once. Both changes in version 2 came from problems that actually occurred on #11, and the session logs made those problems easy to identify.
+
 ## What did MCP integration enable that wasn’t possible before?
 
 Playwright MCP allowed me to investigate questions about the running application as they arose. In the first session, I asked Claude to describe the home page. It read the header, the hero text, the four feature cards that are still marked Coming soon, and the three steps under "How it works", and it confirmed that the browser console had no errors. That gave me a quick check of what a new visitor actually sees, which is different from what the source code suggests.
@@ -17,6 +19,8 @@ Playwright MCP allowed me to investigate questions about the running application
 In the second session, I asked what a signed-out user would see when visiting `/import`. Claude located the development server on port 3001, followed the redirect, and confirmed from the browser’s accessibility snapshot that the page displayed a “Sign in with GitHub” button and no import form. The final URL kept `/import` as the callback, so a user returns to the import page after signing in.
 
 Our end-to-end suite already verified that redirect against a production build. MCP added the ability to inspect the current development version through a prompt, without first writing a test. I could use the existing suite to catch regressions and use MCP to investigate a specific question while making a change.
+
+The setup had two surprises. `claude mcp add` rewrote `.mcp.json` with an extra `-y` flag, so I had to restore the committed version with `git checkout`. In the second session, nothing was listening on port 3000; Claude found the existing server on port 3001 only after its attempt to start a second one failed. Both sessions stayed on signed-out pages, and in the second I told Claude not to sign in, so MCP has not yet checked any signed-in page.
 
 ## What would you build next?
 
