@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getDb } from '@/lib/db/client'
+import { createRateLimitStore } from '@/lib/db/rate-limits'
 import { lazyRepoStore, type DbRepoStore } from '@/lib/db/repos'
+import { RATE_LIMITS } from '@/lib/rules/rate-limit'
+import type { RateLimitStore } from '@/lib/services/rate-limit'
 import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
 import { importRepoAction } from './actions'
 import { initialImportState } from './import-state'
@@ -11,10 +14,16 @@ vi.mock('@/lib/github/fetch-repo-tree', () => ({ fetchRepoTree: vi.fn() }))
 vi.mock('@/lib/auth/current-user', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/lib/db/client', () => ({ getDb: vi.fn() }))
 vi.mock('@/lib/db/repos', () => ({ lazyRepoStore: vi.fn() }))
+vi.mock('@/lib/db/rate-limits', () => ({ createRateLimitStore: vi.fn() }))
 
 const fetchRepoTreeMock = vi.mocked(fetchRepoTree)
 const getCurrentUserMock = vi.mocked(getCurrentUser)
 const lazyRepoStoreMock = vi.mocked(lazyRepoStore)
+
+const rateLimits = {
+  acquire: vi.fn<RateLimitStore['acquire']>(),
+  finish: vi.fn<RateLimitStore['finish']>(),
+}
 
 const store = {
   findForUser: vi.fn<DbRepoStore['findForUser']>(),
@@ -41,6 +50,9 @@ describe('importRepoAction', () => {
       files,
     }))
     lazyRepoStoreMock.mockReset().mockReturnValue(store)
+    rateLimits.acquire.mockReset().mockResolvedValue({ allowed: true, eventId: 'event-1' })
+    rateLimits.finish.mockReset().mockResolvedValue()
+    vi.mocked(createRateLimitStore).mockReset().mockReturnValue(rateLimits)
   })
 
   afterEach(() => {
@@ -124,6 +136,48 @@ describe('importRepoAction', () => {
     const state = await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
 
     expect(state).toEqual({ status: 'error', error: 'GitHub rate limit reached.' })
+  })
+
+  describe('rate limit (#26)', () => {
+    it("checks the user's import limit, lazily, before calling GitHub", async () => {
+      fetchRepoTreeMock.mockResolvedValue({ ok: true, files: [{ path: 'a.ts', size: 1 }] })
+
+      await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
+
+      expect(createRateLimitStore).toHaveBeenCalledWith(getDb)
+      expect(rateLimits.acquire).toHaveBeenCalledWith(
+        'user-1',
+        'import',
+        RATE_LIMITS.import,
+        expect.any(Date),
+      )
+      expect(rateLimits.acquire.mock.invocationCallOrder[0]).toBeLessThan(
+        fetchRepoTreeMock.mock.invocationCallOrder[0],
+      )
+      expect(rateLimits.finish).toHaveBeenCalledWith('event-1', expect.any(Date))
+    })
+
+    it('returns a friendly error over the limit without calling GitHub', async () => {
+      rateLimits.acquire.mockResolvedValue({
+        allowed: false,
+        reason: 'rate',
+        retryAfterSeconds: 60,
+      })
+
+      const state = await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
+
+      expect(state).toEqual({
+        status: 'error',
+        error: 'Too many imports. Please try again in 1 minute.',
+      })
+      expect(fetchRepoTreeMock).not.toHaveBeenCalled()
+    })
+
+    it('does not count a request with no URL', async () => {
+      await importRepoAction(initialImportState, formWith(''))
+
+      expect(rateLimits.acquire).not.toHaveBeenCalled()
+    })
   })
 
   describe('saving (#10)', () => {
