@@ -4,10 +4,12 @@ import { refresh } from 'next/cache'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getDb } from '@/lib/db/client'
 import { createKnowledgeMapStore } from '@/lib/db/knowledge-maps'
+import { createRateLimitStore } from '@/lib/db/rate-limits'
 import { createRepoStore } from '@/lib/db/repos'
 import { fetchFileContents } from '@/lib/github/fetch-file-contents'
 import { generateKnowledgeMap } from '@/lib/services/generate-knowledge-map'
 import { createKnowledgeMap } from '@/lib/services/knowledge-map'
+import { withRateLimit } from '@/lib/services/rate-limit'
 import type { MapState } from './map-state'
 
 const FAILED = 'Could not build the knowledge map. Please try again.'
@@ -24,17 +26,20 @@ export async function generateKnowledgeMapAction(repoId: string): Promise<MapSta
   if (typeof repoId !== 'string' || !/^[a-z0-9]{1,64}$/.test(repoId)) {
     return { status: 'error', error: 'Repo not found.' }
   }
-  // TODO(#26): apply a per user rate limit before calling GitHub or Claude.
-
   try {
     const db = getDb()
-    // A01: the service loads the repo only under the signed in user's id.
-    const result = await createKnowledgeMap(user.id, repoId, {
-      repos: createRepoStore(db),
-      maps: createKnowledgeMapStore(db),
-      fetchFileContents,
-      generate: generateKnowledgeMap,
-    })
+    // #26: one running AI request per user, and a per hour cap, before GitHub or Claude.
+    const limited = await withRateLimit(user.id, 'ai', createRateLimitStore(getDb), () =>
+      // A01: the service loads the repo only under the signed in user's id.
+      createKnowledgeMap(user.id, repoId, {
+        repos: createRepoStore(db),
+        maps: createKnowledgeMapStore(db),
+        fetchFileContents,
+        generate: generateKnowledgeMap,
+      }),
+    )
+    if (!limited.ok) return { status: 'error', error: limited.error }
+    const result = limited.value
     if (!result.ok) {
       if (result.notFound)
         console.warn('access denied: knowledge map for a repo the user does not own')

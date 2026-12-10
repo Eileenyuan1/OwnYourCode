@@ -53,3 +53,17 @@ model KnowledgeTopic {
 
   @@unique([repoId, position])
 }
+
+/// One rate limited request (#26). Rows older than the policy window are deleted on the next check.
+model RateLimitEvent {
+  id         String    @id @default(cuid())
+  /// GitHub account id from #9.
+  userId     String
+  /// `import` or `ai` (lib/rules/rate-limit.ts).
+  bucket     String
+  startedAt  DateTime
+  /// Null while the request is running.
+  finishedAt DateTime?
+
+  @@index([userId, bucket, startedAt])
+}
