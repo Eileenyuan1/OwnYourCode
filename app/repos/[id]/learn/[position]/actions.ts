@@ -8,6 +8,7 @@ import { createLessonStore } from '@/lib/db/lessons'
 import { createRateLimitStore } from '@/lib/db/rate-limits'
 import { createRepoStore } from '@/lib/db/repos'
 import { MAX_TOPICS } from '@/lib/rules/knowledge-map'
+import { MAX_QUESTION_LENGTH } from '@/lib/rules/learn'
 import { answerFollowUp, generateLesson } from '@/lib/services/generate-lesson'
 import { askFollowUp, createLesson, submitQuiz, type LearnDeps } from '@/lib/services/learn'
 import { withRateLimit } from '@/lib/services/rate-limit'
@@ -93,7 +94,16 @@ export async function askFollowUpAction(
   const user = await signedInUser('askFollowUpAction')
   if (!user) return SIGN_IN
   if (!validTarget(repoId, position)) return NOT_FOUND
-  if (typeof question !== 'string') return { status: 'error', error: 'Please type a question.' }
+  // Checked before the rate limit, so an empty or oversized question spends no AI quota.
+  if (typeof question !== 'string' || !question.trim()) {
+    return { status: 'error', error: 'Please type a question.' }
+  }
+  if (question.trim().length > MAX_QUESTION_LENGTH) {
+    return {
+      status: 'error',
+      error: `Please keep questions under ${MAX_QUESTION_LENGTH} characters.`,
+    }
+  }
 
   try {
     const limited = await withRateLimit(user.id, 'ai', createRateLimitStore(getDb), () =>
@@ -124,7 +134,7 @@ export async function submitQuizAction(
     const result = await submitQuiz(user.id, repoId, position, answers, deps())
     logNotFound('submitQuizAction', result)
     if (!result.ok) return { status: 'error', error: result.error }
-    return { status: 'graded', results: result.results }
+    return { status: 'graded', results: result.results, recorded: result.recorded }
   } catch (error) {
     logFailure('submitQuizAction', error)
     return FAILED

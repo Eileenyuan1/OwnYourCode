@@ -68,5 +68,18 @@ export function createLessonStore(db: PrismaClient): LessonStore {
     }
   }
 
-  return { findTopic, findLesson, saveLesson }
+  async function claimFirstAttempt(userId: string, topicId: string) {
+    try {
+      await db.quizAttempt.create({ data: { userId, topicId } })
+      return true
+    } catch (error) {
+      // The unique (userId, topicId) index decides, so two simultaneous submits cannot both win.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return false
+      }
+      throw error
+    }
+  }
+
+  return { findTopic, findLesson, saveLesson, claimFirstAttempt }
 }

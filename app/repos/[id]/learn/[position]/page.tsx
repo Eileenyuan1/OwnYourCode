@@ -13,6 +13,9 @@ import { GenerateLessonForm } from './generate-lesson-form'
 import { LessonView } from './lesson-view'
 import { QuizForm } from './quiz-form'
 
+// A lesson can run two agent turns; stays below IN_FLIGHT_STALE_MS (lib/rules/rate-limit.ts).
+export const maxDuration = 300
+
 export const metadata: Metadata = {
   title: 'Learn · OwnYourCode',
 }

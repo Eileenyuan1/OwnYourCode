@@ -11,5 +11,10 @@ export type FollowUpState =
 
 export type QuizState =
   | { status: 'idle' }
-  | { status: 'graded'; results: { correct: boolean; answerIndex: number }[] }
+  | {
+      status: 'graded'
+      results: { correct: boolean; answerIndex: number }[]
+      /** False for a retake, which does not change mastery. */
+      recorded: boolean
+    }
   | { status: 'error'; error: string }

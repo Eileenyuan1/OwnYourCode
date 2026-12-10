@@ -66,9 +66,16 @@ export function QuizForm({
         )
       })}
       {graded ? (
-        <p className="font-medium">
-          {graded.filter((r) => r.correct).length} of {graded.length} correct
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="font-medium">
+            {graded.filter((r) => r.correct).length} of {graded.length} correct
+          </p>
+          {state.status === 'graded' && !state.recorded && (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Only your first attempt counts toward your mastery score.
+            </p>
+          )}
+        </div>
       ) : (
         <button
           type="submit"

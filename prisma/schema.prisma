@@ -41,16 +41,17 @@ model RepoFile {
 
 /// One topic of a repo's knowledge map (F3). The map is generated once per repo and reused.
 model KnowledgeTopic {
-  id        String   @id @default(cuid())
-  repoId    String
-  repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  id           String        @id @default(cuid())
+  repoId       String
+  repo         Repo          @relation(fields: [repoId], references: [id], onDelete: Cascade)
   /// Order the model listed the topics in.
-  position  Int
-  title     String
-  summary   String
+  position     Int
+  title        String
+  summary      String
   /// `path` or `path:start-end`, already checked against the repo's files.
-  citations String[]
-  lesson    Lesson?
+  citations    String[]
+  lesson       Lesson?
+  quizAttempts QuizAttempt[]
 
   @@unique([repoId, position])
 }
@@ -80,4 +81,17 @@ model RateLimitEvent {
   finishedAt DateTime?
 
   @@index([userId, bucket, startedAt])
+}
+
+/// A user's first quiz attempt on a topic. Only that attempt updates mastery, so answers
+/// shown after grading cannot be replayed for points.
+model QuizAttempt {
+  id        String         @id @default(cuid())
+  /// GitHub account id from #9.
+  userId    String
+  topicId   String
+  topic     KnowledgeTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now())
+
+  @@unique([userId, topicId])
 }

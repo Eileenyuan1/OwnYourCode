@@ -15,6 +15,8 @@ export type LessonStore = {
   findLesson: (topicId: string) => Promise<Lesson | null>
   /** Saves the lesson; if another request saved one first, returns that one. */
   saveLesson: (topicId: string, lesson: Lesson) => Promise<Lesson>
+  /** True only for the user's first quiz attempt on this topic. */
+  claimFirstAttempt: (userId: string, topicId: string) => Promise<boolean>
 }
 
 export type MasteryUpdate = { topicId: string; outcome: MasteryOutcome }
@@ -122,7 +124,10 @@ export async function askFollowUp(
   return deps.answerFollowUp(found.topic, question, contents)
 }
 
-/** PRD F4 and §5.2: grades the quiz and records one mastery outcome per question. */
+/**
+ * PRD F4 and §5.2: grades the quiz and records one mastery outcome per question.
+ * Only the first attempt counts: grading reveals the answers, so a retake could farm points.
+ */
 export async function submitQuiz(
   userId: string,
   repoId: string,
@@ -130,7 +135,13 @@ export async function submitQuiz(
   answers: unknown,
   deps: Pick<LearnDeps, 'repos' | 'lessons' | 'mastery'>,
 ): Promise<
-  | { ok: true; results: { correct: boolean; answerIndex: number }[]; updates: MasteryUpdate[] }
+  | {
+      ok: true
+      results: { correct: boolean; answerIndex: number }[]
+      updates: MasteryUpdate[]
+      /** False for a retake, whose outcomes do not change mastery. */
+      recorded: boolean
+    }
   | LearnFailure
 > {
   const found = await findTopic(userId, repoId, position, deps)
@@ -142,6 +153,8 @@ export async function submitQuiz(
   if (!grade.ok) return grade
 
   const updates = grade.outcomes.map((outcome) => ({ topicId: found.topic.id, outcome }))
-  await deps.mastery?.record(userId, updates)
-  return { ok: true, results: grade.results, updates }
+  const recorded = await deps.lessons.claimFirstAttempt(userId, found.topic.id)
+  // TODO(#12): save the attempt and the mastery update in one transaction.
+  if (recorded) await deps.mastery?.record(userId, updates)
+  return { ok: true, results: grade.results, updates, recorded }
 }
