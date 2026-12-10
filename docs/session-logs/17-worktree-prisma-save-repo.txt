@@ -1,6 +1,6 @@
 ▗ ▗   ▖ ▖  Claude Code v2.1.334
            Opus 5.5 · Claude Pro
- ▘▘   ▝▝   ~/ownyourcode-save-repo
+ ▘▘   ▝▝   <worktree>
 
 
 ❯ Read issue #10, @docs/PRD.md (F2 and §5.1), @CLAUDE.md, @docs/security.md,    
@@ -1081,9 +1081,9 @@
      … +144 lines (ctrl+o to expand)
   ⎿  PostToolUse:Write hook reported a problem
      [node "$CLAUDE_PROJECT_DIR/.claude/hooks/format-on-edit.mjs"]: ESLint 
-     errors in ~/ownyourcode-save-repo/lib/db/repos.test.ts:
+     errors in <worktree>/lib/db/repos.test.ts:
 
-     ~/ownyourcode-save-repo/lib/db/repos.test.ts
+     <worktree>/lib/db/repos.test.ts
        94:35  error  Parsing error: ',' expected
 
      ✖ 1 problem (1 error, 0 warnings)
@@ -1124,7 +1124,7 @@
 ⏺ Updated plan
   ⎿  /plan to preview
 ⏺ Approved Claude's plan
-  ⎿  Plan saved to: ~/.claude/plans/skip-the-temporary-smoke-fancy-sun-of-c457e9
+  ⎿  Plan saved to: <plan file>
      9c-8f5c-452a-a6e3-e7f01e5d4944.md · /plan to edit
      #10 Step 4: commit the Red phase, then Green for lib/db/repos.ts
 
@@ -2674,8 +2674,8 @@
 ✻ Cogitated for 2m 38s · done 19:37
 
 !  ls -la "$(git rev-parse --git-dir)/MERGE_HEAD" 2>/dev/null; git status -s    
-  ⎿  -rw-r--r--  1 zouxiaoman  staff  41 12月  1 19:35 ~/ow
-     nyourcode/.git/worktrees/ownyourcode-save-repo/MERGE_HEAD
+  ⎿  -rw-r--r--  1 user  staff  41 12月  1 19:35 <repo>/
+     .git/worktrees/<worktree>/MERGE_HEAD
       M .github/workflows/ci.yml
      … +28 lines (ctrl+o to expand)
 

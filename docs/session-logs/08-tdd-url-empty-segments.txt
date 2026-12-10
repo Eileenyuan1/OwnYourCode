@@ -1,6 +1,6 @@
  ▐▛███▛█   Claude Code v2.1.325
 ▝▜██████▀  Opus 5.5 · Claude Enterprise
- ▝▝   ▝▝   ~/Desktop/NEU/GitHub/ownyourcode
+ ▝▝   ▝▝   <repo>
 
 
 ❯ I'm starting the TDD part. First create a branch called                       
@@ -687,7 +687,7 @@
 
 ❯ /export ../../ownyourcode-logs/07-tdd-url-parsing.txt                         
   ⎿  Conversation exported to:
-     ~/Desktop/NEU/ownyourcode-logs/07-tdd-url-parsing.txt
+     <local>/ownyourcode-logs/07-tdd-url-parsing.txt
 
 ❯ I found a bug: https://github.com//repo is accepted with an empty owner, and  
   https://github.com/owner/.git gives an empty repo name. Write failing tests   
@@ -786,7 +786,7 @@
     n...feat/repo-import-rules?expand=1
     - Title: feat: repo import URL parsing rules (PRD §5.1)
     - Paste the description I saved at
-      /private/tmp/claude-501/-Users-user-Desktop-NEU-GitHub-ownyourcode/e
+      <tmp>
       d62330c-fd01-4039-82fe-3cb3736945d7/scratchpad/pr-body.md. It covers the
       Vitest setup, the URL rules, the TDD commit history and the test results.
   - With the CLI: install it with ! brew install gh, then log in with ! gh auth 

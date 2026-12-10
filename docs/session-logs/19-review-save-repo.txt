@@ -1,6 +1,6 @@
  ▐▛███▛█   Claude Code v2.1.325
 ▝▜██████▀  Opus 5.5 · Claude Enterprise
- ▝▝   ▝▝   ~/…/ownyourcode/.claude/worktrees/pr-review-kanban-setup-774e91
+ ▝▝   ▝▝   <worktree>
 
 
 ❯ /review-pr feat/save-imported-repo                                            

@@ -1,6 +1,6 @@
  ▐▛███▛█   Claude Code v2.1.325
 ▝▜██████▀  Opus 5.5 · Claude Enterprise
- ▝▝   ▝▝   ~/Desktop/NEU/GitHub/ownyourcode
+ ▝▝   ▝▝   <repo>
 
 
 ❯ Let's test the rules. Run npm run lint, then try to read .env.local, then try 
@@ -45,7 +45,7 @@
 
 ❯ /export ../../ownyourcode-logs/06-permissions-test.txt                        
   ⎿  Conversation exported to:
-     ~/Desktop/NEU/ownyourcode-logs/06-permissions-test.txt
+     <local>/ownyourcode-logs/06-permissions-test.txt
 
 ❯ can you try npm run lint again?                                               
 

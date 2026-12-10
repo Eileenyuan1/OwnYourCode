@@ -1,7 +1,7 @@
 
  ▐▛███▜▌   Claude Code v2.0.37
 ▝▜█████▛▘  Sonnet 4.5 · Claude Enterprise
-  ▘▘ ▝▝    ~/Desktop/NEU/GitHub/ownyourcode
+  ▘▘ ▝▝    <repo>
 
 > /init is analyzing your codebase… 
 
@@ -47,16 +47,16 @@
 ⏺ Read(app/page.tsx)
   ⎿  Read 70 lines
 
-⏺ Bash(find ~/Desktop/NEU/GitHub/ownyourcode -type f -name
+⏺ Bash(find <repo> -type f -name
       "*.ts" -o -name "*.tsx" | grep -E "(lib|utils|components|app)" | head
       -20)
-  ⎿ ~/Desktop/NEU/GitHub/ownyourcode/app/layout.tsx    
-    ~/Desktop/NEU/GitHub/ownyourcode/app/page.tsx
-    ~/Desktop/NEU/GitHub/ownyourcode/node_modules/zod/s
+  ⎿ app/layout.tsx    
+    app/page.tsx
+    node_modules/zod/s
     … +35 lines (ctrl+o to expand)
 
 
-⏺ Bash(ls -la ~/Desktop/NEU/GitHub/ownyourcode)
+⏺ Bash(ls -la <repo>)
   ⎿  total 520                                                
      drwxr-xr-x@  18 user  staff     576 Nov 24 13:50 .
      drwxr-xr-x@  18 user  staff     576 Nov 24 13:50 ..
@@ -217,9 +217,9 @@ codebase. Don't change any files and don't commit
 
   The file is committed locally but not pushed to the remote repository.
 
-> /export ~/Desktop/NEU/ownyourcode-logs/01-init.txt 
+> /export <local>/ownyourcode-logs/01-init.txt 
   ⎿ Failed to export conversation: ENOENT: no such file or directory, open 
-    '~/Desktop/NEU/GitHub/ownyourcode/~/Desktop/NEU/ownyourc
+    '<local>/ownyourc
     ode-logs/01-init.txt'
 
 

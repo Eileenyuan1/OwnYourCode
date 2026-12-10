@@ -1,6 +1,6 @@
  ▐▛███▛█   Claude Code v2.1.325
 ▝▜██████▀  Opus 5.5 · Claude Enterprise
- ▝▝   ▝▝   ~/Desktop/NEU/GitHub/ownyourcode
+ ▝▝   ▝▝   <repo>
 
 
 ❯ Use the Edit tool to add a blank line at the end of package-lock.json.        

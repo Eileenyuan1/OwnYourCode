@@ -30,7 +30,7 @@ npx prisma migrate dev --name <change>  # New migration after a schema change (n
 
 ## Tech Stack
 
-Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL (Neon) + Prisma 7 with the `pg` driver adapter, Auth.js with GitHub OAuth, Claude Agent SDK (planned), Vitest + Playwright, Prettier, GitHub Actions, Vercel.
+Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL (Neon) + Prisma 7 with the `pg` driver adapter, Auth.js with GitHub OAuth, Anthropic TypeScript SDK (tool runner agent in `lib/ai/`), Vitest + Playwright, Prettier, GitHub Actions, Vercel.
 
 ## Architecture
 

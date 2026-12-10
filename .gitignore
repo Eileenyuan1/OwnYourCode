@@ -55,6 +55,9 @@ next-env.d.ts
 # claude code worktrees (other checkouts of this repo)
 /.claude/worktrees/
 
+# Playwright MCP browser output
+/.playwright-mcp/
+
 # iCloud Desktop sync conflict copies, e.g. "page 2.tsx" or "pre-commit 2"
 * [0-9].*
 * [0-9]
