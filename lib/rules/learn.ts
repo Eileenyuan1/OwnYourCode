@@ -25,6 +25,8 @@ export const MIN_QUIZ_QUESTIONS = 2
 export const MAX_QUIZ_QUESTIONS = 3
 export const MIN_OPTIONS = 3
 export const MAX_OPTIONS = 4
+/** Longest follow-up question a student can ask, in characters. */
+export const MAX_QUESTION_LENGTH = 500
 
 // Errors name parts by position only: they go back to the model in a regeneration
 // prompt, so they must never repeat model-written (repo-influenced) text.

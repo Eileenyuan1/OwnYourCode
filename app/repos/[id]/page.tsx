@@ -44,7 +44,7 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
           Knowledge map
         </h2>
         {topics ? (
-          <KnowledgeMapView owner={repo.owner} name={repo.name} topics={topics} />
+          <KnowledgeMapView repoId={repo.id} owner={repo.owner} name={repo.name} topics={topics} />
         ) : (
           <>
             <p className="text-zinc-600 dark:text-zinc-400">

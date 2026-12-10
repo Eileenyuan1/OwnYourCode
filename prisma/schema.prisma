@@ -50,8 +50,22 @@ model KnowledgeTopic {
   summary   String
   /// `path` or `path:start-end`, already checked against the repo's files.
   citations String[]
+  lesson    Lesson?
 
   @@unique([repoId, position])
+}
+
+/// The Learn mode lesson of one topic (F4), generated once and reused.
+model Lesson {
+  id          String         @id @default(cuid())
+  topicId     String         @unique
+  topic       KnowledgeTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  explanation String
+  /// `path` or `path:start-end`, already checked against the repo's files.
+  citations   String[]
+  /// Questions with options, answerIndex, and citations, checked by lib/rules/learn.ts before saving.
+  quiz        Json
+  createdAt   DateTime       @default(now())
 }
 
 /// One rate limited request (#26). Rows older than the policy window are deleted on the next check.

@@ -41,8 +41,7 @@ function memoryLessons(saved: Lesson | null = null): LessonStore {
     ),
     findLesson: vi.fn(async () => stored),
     saveLesson: vi.fn(async (_topicId, l) => {
-      stored ??= l
-      return stored
+      return (stored ??= l)
     }),
   }
 }
