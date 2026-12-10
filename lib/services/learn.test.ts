@@ -35,6 +35,7 @@ const contents: RepoSnapshot = new Map([['src/auth.ts', 'code']])
 
 function memoryLessons(saved: Lesson | null = null): LessonStore {
   let stored = saved
+  const attempts = new Set<string>()
   return {
     findTopic: vi.fn(async (repoId, position) =>
       repoId === 'repo-1' && position === 0 ? topic : null,
@@ -42,6 +43,12 @@ function memoryLessons(saved: Lesson | null = null): LessonStore {
     findLesson: vi.fn(async () => stored),
     saveLesson: vi.fn(async (_topicId, l) => {
       return (stored ??= l)
+    }),
+    claimFirstAttempt: vi.fn(async (userId, topicId) => {
+      const key = `${userId}\n${topicId}`
+      if (attempts.has(key)) return false
+      attempts.add(key)
+      return true
     }),
   }
 }
@@ -178,6 +185,7 @@ describe('submitQuiz (PRD F4, §5.2)', () => {
 
     expect(await submitQuiz('user-1', 'repo-1', 0, [1, 0], d)).toEqual({
       ok: true,
+      recorded: true,
       results: [
         { correct: true, answerIndex: 1 },
         { correct: false, answerIndex: 2 },
@@ -201,6 +209,36 @@ describe('submitQuiz (PRD F4, §5.2)', () => {
     ])
   })
 
+  it('records mastery for the first attempt only, so answers shown after grading cannot be replayed (security review, log 27)', async () => {
+    const mastery = { record: vi.fn(async () => {}) }
+    const d = deps({ lessons: memoryLessons(lesson), mastery })
+
+    expect(await submitQuiz('user-1', 'repo-1', 0, [0, 0], d)).toMatchObject({
+      ok: true,
+      recorded: true,
+    })
+    expect(await submitQuiz('user-1', 'repo-1', 0, [1, 2], d)).toMatchObject({
+      ok: true,
+      recorded: false,
+      results: [
+        { correct: true, answerIndex: 1 },
+        { correct: true, answerIndex: 2 },
+      ],
+    })
+    expect(mastery.record).toHaveBeenCalledOnce()
+    expect(mastery.record).toHaveBeenCalledWith('user-1', [
+      { topicId: 'topic-1', outcome: 'incorrect' },
+      { topicId: 'topic-1', outcome: 'incorrect' },
+    ])
+  })
+
+  it('counts first attempts per user', async () => {
+    const lessons = memoryLessons(lesson)
+    await submitQuiz('user-1', 'repo-1', 0, [1, 2], deps({ lessons }))
+
+    expect(lessons.claimFirstAttempt).toHaveBeenCalledWith('user-1', 'topic-1')
+  })
+
   it('rejects incomplete answers without recording anything', async () => {
     const mastery = { record: vi.fn(async () => {}) }
     const d = deps({ lessons: memoryLessons(lesson), mastery })
@@ -210,6 +248,7 @@ describe('submitQuiz (PRD F4, §5.2)', () => {
       error: 'Please answer every question.',
     })
     expect(mastery.record).not.toHaveBeenCalled()
+    expect(d.lessons.claimFirstAttempt).not.toHaveBeenCalled()
   })
 
   it('needs the lesson first', async () => {

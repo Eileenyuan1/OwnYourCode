@@ -97,6 +97,7 @@ describe('QuizForm', () => {
         { correct: true, answerIndex: 0 },
         { correct: false, answerIndex: 1 },
       ],
+      recorded: true,
     })
     render(<QuizForm repoId="repo1" position={3} quiz={quiz} />)
 
@@ -109,6 +110,26 @@ describe('QuizForm', () => {
     expect(submitQuizAction).toHaveBeenCalledWith('repo1', 3, [0, 2])
     expect(await screen.findByText('1 of 2 correct')).toBeTruthy()
     expect(screen.getByText(/correct answer: stateless/i)).toBeTruthy()
+  })
+
+  it('says a retake does not change the mastery score', async () => {
+    vi.mocked(submitQuizAction).mockResolvedValue({
+      status: 'graded',
+      results: [
+        { correct: true, answerIndex: 0 },
+        { correct: true, answerIndex: 1 },
+      ],
+      recorded: false,
+    })
+    render(<QuizForm repoId="repo1" position={0} quiz={quiz} />)
+
+    answer('Where?', 'Middleware')
+    answer('Why?', 'Stateless')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /submit/i }))
+    })
+
+    expect(await screen.findByText(/only your first attempt counts/i)).toBeTruthy()
   })
 
   it('keeps the submit button disabled until every question is answered', () => {

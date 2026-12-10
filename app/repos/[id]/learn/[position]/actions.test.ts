@@ -78,6 +78,20 @@ describe('input checks (A01 hardening)', () => {
     expect(rateLimits.acquire).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['blank', '   '],
+    ['too long', 'x'.repeat(501)],
+  ])(
+    'rejects a %s question without spending the AI limit (security review, log 27)',
+    async (_l, q) => {
+      expect(await askFollowUpAction('repo1', 0, q)).toEqual({
+        status: 'error',
+        error: expect.stringMatching(/question/i),
+      })
+      expect(rateLimits.acquire).not.toHaveBeenCalled()
+    },
+  )
+
   it('rejects a follow-up question that is not a string', async () => {
     expect(await askFollowUpAction('repo1', 0, 42 as unknown as string)).toEqual({
       status: 'error',
@@ -180,10 +194,15 @@ describe('submitQuizAction', () => {
     vi.mocked(submitQuiz).mockResolvedValue({
       ok: true,
       results,
+      recorded: false,
       updates: [{ topicId: 't', outcome: 'correct' }],
     })
 
-    expect(await submitQuizAction('repo1', 1, [0])).toEqual({ status: 'graded', results })
+    expect(await submitQuizAction('repo1', 1, [0])).toEqual({
+      status: 'graded',
+      results,
+      recorded: false,
+    })
     expect(submitQuiz).toHaveBeenCalledWith('12345', 'repo1', 1, [0], expect.anything())
     expect(rateLimits.acquire).not.toHaveBeenCalled()
   })
