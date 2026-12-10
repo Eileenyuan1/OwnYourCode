@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { PGlite } from '@electric-sql/pglite'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { PrismaClient } from '@/lib/generated/prisma/client'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma, type PrismaClient } from '@/lib/generated/prisma/client'
 import type { RateLimitPolicy } from '@/lib/rules/rate-limit'
 import { createRateLimitStore } from './rate-limits'
 import { createTestDb } from './test-db'
@@ -93,5 +93,70 @@ describe('createRateLimitStore', () => {
 
     const rows = await db.rateLimitEvent.findMany({ select: { userId: true } })
     expect(rows.map((row) => row.userId).sort()).toEqual(['user-1', 'user-2'])
+  })
+})
+
+describe('concurrent requests (security review, log 27)', () => {
+  const conflict = () =>
+    new Prisma.PrismaClientKnownRequestError('serialization failure', {
+      code: 'P2034',
+      clientVersion: 'test',
+    })
+
+  function clientWith(transaction: ReturnType<typeof vi.fn>) {
+    return { $transaction: transaction } as unknown as PrismaClient
+  }
+
+  it('runs the check and the insert in one Serializable transaction', async () => {
+    const transaction = vi.fn(async () => ({ allowed: true, eventId: 'e' }))
+
+    await createRateLimitStore(() => clientWith(transaction)).acquire('u', 'ai', CAPPED, NOW)
+
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    })
+  })
+
+  it('retries a transaction that lost a serialization conflict', async () => {
+    const transaction = vi
+      .fn()
+      .mockRejectedValueOnce(conflict())
+      .mockRejectedValueOnce(conflict())
+      .mockResolvedValue({ allowed: true, eventId: 'e' })
+
+    const result = await createRateLimitStore(() => clientWith(transaction)).acquire(
+      'u',
+      'ai',
+      CAPPED,
+      NOW,
+    )
+
+    expect(result).toEqual({ allowed: true, eventId: 'e' })
+    expect(transaction).toHaveBeenCalledTimes(3)
+  })
+
+  it('gives up after 3 conflicts by throwing, so the action refuses the request', async () => {
+    const transaction = vi.fn().mockRejectedValue(conflict())
+    const store = createRateLimitStore(() => clientWith(transaction))
+
+    await expect(store.acquire('u', 'ai', CAPPED, NOW)).rejects.toThrow('serialization')
+    expect(transaction).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not retry other errors', async () => {
+    const transaction = vi.fn().mockRejectedValue(new Error('connection lost'))
+    const store = createRateLimitStore(() => clientWith(transaction))
+
+    await expect(store.acquire('u', 'ai', CAPPED, NOW)).rejects.toThrow('connection lost')
+    expect(transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets exactly one of several parallel requests run when one may run at a time', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => store.acquire('user-1', 'ai', CAPPED, NOW)),
+    )
+
+    expect(results.filter((r) => r.allowed)).toHaveLength(1)
+    expect(results.filter((r) => !r.allowed && r.reason === 'concurrent')).toHaveLength(4)
   })
 })

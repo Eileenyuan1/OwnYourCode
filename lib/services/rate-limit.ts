@@ -34,6 +34,12 @@ export async function withRateLimit<T>(
   try {
     return { ok: true, value: await run() }
   } finally {
-    await store.finish(decision.eventId, clock())
+    try {
+      await store.finish(decision.eventId, clock())
+    } catch (error) {
+      // The request already ran; an unfinished event only counts as running until it is stale.
+      // A09: log only the error type, never the message.
+      console.error(`rate limit finish failed (${error instanceof Error ? error.name : 'unknown'})`)
+    }
   }
 }

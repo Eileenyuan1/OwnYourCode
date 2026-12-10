@@ -59,4 +59,23 @@ describe('withRateLimit', () => {
     ).rejects.toThrow('boom')
     expect(store.finish).toHaveBeenCalledWith('event-1', expect.any(Date))
   })
+
+  it('still returns the result when marking the request finished fails, and logs only the type', async () => {
+    const store = fakeStore({ allowed: true, eventId: 'event-1' })
+    store.finish.mockRejectedValue(new Error('postgresql://user:pw@db/app'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await withRateLimit(
+      'user-1',
+      'ai',
+      store,
+      async () => 'value',
+      () => NOW,
+    )
+
+    expect(result).toEqual({ ok: true, value: 'value' })
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/finish failed \(Error\)/))
+    expect(JSON.stringify(error.mock.calls)).not.toContain('postgresql')
+    error.mockRestore()
+  })
 })

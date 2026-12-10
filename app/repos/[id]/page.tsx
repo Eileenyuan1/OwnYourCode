@@ -9,6 +9,9 @@ import { getKnowledgeMap } from '@/lib/services/knowledge-map'
 import { GenerateMapForm } from './generate-map-form'
 import { KnowledgeMapView } from './knowledge-map-view'
 
+// The map action can run two agent turns; stays below IN_FLIGHT_STALE_MS (lib/rules/rate-limit.ts).
+export const maxDuration = 300
+
 export const metadata: Metadata = {
   title: 'Knowledge map · OwnYourCode',
 }

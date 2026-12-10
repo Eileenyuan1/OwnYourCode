@@ -23,7 +23,10 @@ export const RATE_LIMITS: Record<RateLimitBucket, RateLimitPolicy> = {
   ai: { limit: 20, windowMs: HOUR_MS, maxConcurrent: 1 },
 }
 
-/** An unfinished request older than this is treated as crashed, not running. */
+/**
+ * An unfinished request older than this is treated as crashed, not running.
+ * Keep it above the pages' `maxDuration` (300 s), so a request the platform kills frees the slot soon after.
+ */
 export const IN_FLIGHT_STALE_MS = 10 * 60 * 1000
 
 export function checkRateLimit(
