@@ -50,6 +50,9 @@ function memoryLessons(saved: Lesson | null = null): LessonStore {
       attempts.add(key)
       return true
     }),
+    releaseAttempt: vi.fn(async (userId, topicId) => {
+      attempts.delete(`${userId}\n${topicId}`)
+    }),
   }
 }
 
@@ -181,7 +184,7 @@ describe('askFollowUp (PRD F4)', () => {
 
 describe('submitQuiz (PRD F4, §5.2)', () => {
   it('grades the answers and returns one mastery update per question for this topic', async () => {
-    const d = deps({ lessons: memoryLessons(lesson) })
+    const d = deps({ lessons: memoryLessons(lesson), mastery: { record: vi.fn(async () => {}) } })
 
     expect(await submitQuiz('user-1', 'repo-1', 0, [1, 0], d)).toEqual({
       ok: true,
@@ -234,9 +237,35 @@ describe('submitQuiz (PRD F4, §5.2)', () => {
 
   it('counts first attempts per user', async () => {
     const lessons = memoryLessons(lesson)
-    await submitQuiz('user-1', 'repo-1', 0, [1, 2], deps({ lessons }))
+    const mastery = { record: vi.fn(async () => {}) }
+    await submitQuiz('user-1', 'repo-1', 0, [1, 2], deps({ lessons, mastery }))
 
     expect(lessons.claimFirstAttempt).toHaveBeenCalledWith('user-1', 'topic-1')
+  })
+
+  it('does not use up the first attempt while no mastery store is wired (before #12)', async () => {
+    const lessons = memoryLessons(lesson)
+
+    expect(await submitQuiz('user-1', 'repo-1', 0, [1, 2], deps({ lessons }))).toMatchObject({
+      ok: true,
+      recorded: false,
+    })
+    expect(lessons.claimFirstAttempt).not.toHaveBeenCalled()
+  })
+
+  it('gives the first attempt back when recording mastery fails, and rethrows (review on #43)', async () => {
+    const lessons = memoryLessons(lesson)
+    const failing = { record: vi.fn().mockRejectedValueOnce(new Error('db down')) }
+
+    await expect(
+      submitQuiz('user-1', 'repo-1', 0, [1, 2], deps({ lessons, mastery: failing })),
+    ).rejects.toThrow('db down')
+    expect(lessons.releaseAttempt).toHaveBeenCalledWith('user-1', 'topic-1')
+
+    failing.record.mockResolvedValue(undefined)
+    expect(
+      await submitQuiz('user-1', 'repo-1', 0, [1, 2], deps({ lessons, mastery: failing })),
+    ).toMatchObject({ recorded: true })
   })
 
   it('rejects incomplete answers without recording anything', async () => {

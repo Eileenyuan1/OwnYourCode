@@ -97,6 +97,15 @@ describe('createLessonStore', () => {
     expect(await store.claimFirstAttempt('user-2', topic.id)).toBe(true)
   })
 
+  it('releases a claimed attempt so the next submit counts again', async () => {
+    const topic = (await store.findTopic(repoId, 0))!
+    await store.claimFirstAttempt('user-1', topic.id)
+
+    await store.releaseAttempt('user-1', topic.id)
+
+    expect(await store.claimFirstAttempt('user-1', topic.id)).toBe(true)
+  })
+
   it('lets only one of two simultaneous first attempts through', async () => {
     const topic = (await store.findTopic(repoId, 0))!
 
