@@ -17,6 +17,8 @@ export type LessonStore = {
   saveLesson: (topicId: string, lesson: Lesson) => Promise<Lesson>
   /** True only for the user's first quiz attempt on this topic. */
   claimFirstAttempt: (userId: string, topicId: string) => Promise<boolean>
+  /** Undoes a claim whose mastery update failed, so the attempt is not lost. */
+  releaseAttempt: (userId: string, topicId: string) => Promise<void>
 }
 
 export type MasteryUpdate = { topicId: string; outcome: MasteryOutcome }
@@ -153,8 +155,16 @@ export async function submitQuiz(
   if (!grade.ok) return grade
 
   const updates = grade.outcomes.map((outcome) => ({ topicId: found.topic.id, outcome }))
-  const recorded = await deps.lessons.claimFirstAttempt(userId, found.topic.id)
-  // TODO(#12): save the attempt and the mastery update in one transaction.
-  if (recorded) await deps.mastery?.record(userId, updates)
+  // Before #12 wires a mastery store, nothing is recorded and the first attempt stays unused.
+  const recorded = !!deps.mastery && (await deps.lessons.claimFirstAttempt(userId, found.topic.id))
+  if (recorded) {
+    try {
+      // TODO(#12): save the attempt and the mastery update in one transaction.
+      await deps.mastery!.record(userId, updates)
+    } catch (error) {
+      await deps.lessons.releaseAttempt(userId, found.topic.id)
+      throw error
+    }
+  }
   return { ok: true, results: grade.results, updates, recorded }
 }

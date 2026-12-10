@@ -81,5 +81,9 @@ export function createLessonStore(db: PrismaClient): LessonStore {
     }
   }
 
-  return { findTopic, findLesson, saveLesson, claimFirstAttempt }
+  async function releaseAttempt(userId: string, topicId: string) {
+    await db.quizAttempt.deleteMany({ where: { userId, topicId } })
+  }
+
+  return { findTopic, findLesson, saveLesson, claimFirstAttempt, releaseAttempt }
 }
