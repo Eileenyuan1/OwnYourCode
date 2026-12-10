@@ -1,0 +1,334 @@
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Opus 5.5 · Claude Enterprise
+ ▝▝   ▝▝   <worktree>
+
+
+❯ Use the security-reviewer agent to review git diff origin/main...HEAD. This   
+  branch covers #26 (per user rate limit, PR #42) and #13 (Learn mode, PR #43). 
+  Focus on: A01 checks in app/repos/[id]/learn/[position]/actions.ts and        
+  page.tsx, prompt injection in lib/services/generate-lesson.ts, that quiz      
+  answers never reach the client, and the rate limit transaction in             
+  lib/db/rate-limits.ts. Report only; do not edit.                              
+
+⏺ security-reviewer(Security review of branch diff)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ The security-reviewer agent is now reviewing git diff origin/main...HEAD and
+  won't edit anything. I asked it to cover your four focus areas, plus logging
+  of secrets or repo contents, stack traces shown to users, and missing security
+  tests:
+
+  1. A01 checks in the learn actions.ts and page.tsx: whether every lookup is
+     filtered by the signed-in userId, whether input is validated, and whether
+     the AI actions require sign-in and are rate limited.
+  2. Prompt injection in generate-lesson.ts: whether repo content is kept
+     separate from the instructions, whether invalid citations cause the answer
+     to be regenerated, and whether the call and tool output limits are
+     enforced.
+  3. Quiz answers: whether they leak through props passed to client components
+     or through server action return values. It will also check that grading
+     happens on the server and that answers can't be replayed or forged.
+  4. Rate limit transaction in rate-limits.ts: whether concurrent requests can
+     race past the limit, whether the time window logic is right, whether it
+     fails open or closed, and whether it uses raw SQL.
+
+  Each finding will come back with a severity, file:line, a concrete failure
+  scenario and a suggested fix. I'll pass the findings on when it finishes.
+
+✻ Crunched for 15s · done 12:46 PM
+
+› Message from security-reviewer
+  I found no Critical or High issues in `git diff origin/main...HEAD` (9
+  commits, #26 rate limit and #13 Learn mode). There is one Medium design flaw
+  that will matter once mastery is connected in #12, plus a few Low and Info
+  items. `npm audit --audit-level=high` reports only 1 low severity
+  vulnerability, so the CI gate passes. This was a read-only review; I edited
+  nothing.
+
+  ## Findings by severity
+
+  **Medium 1: quiz can be replayed to farm mastery once #12 wires `mastery`.**
+  - **Where:** `lib/services/learn.ts:126-147`,
+  `app/repos/[id]/learn/[position]/actions.ts:114-132`,
+  `lib/rules/learn.ts:135-138`.
+  - **Problem:** `submitQuiz` grades and calls `deps.mastery?.record(...)` every
+  time, with no record of earlier attempts. Each graded response also returns
+  `answerIndex` for every question, and the action has no rate limit.
+  - **Scenario:** a student submits any answers once and learns every correct
+  option. They then call `submitQuizAction(repoId, position, [correct...])` in a
+  loop. Each call adds +10 per question (§5.2), so the topic reaches 100 in
+  about 4 calls without understanding anything. This also breaks the "weak
+  topic" signal (F6). Today `deps()` passes no mastery store (the TODO at
+  `actions.ts:47`), so nothing is affected yet.
+  - **Fix:** before #12 lands, store one quiz attempt per (userId, topicId), for
+  example a `QuizAttempt` model with `@@unique([userId, topicId])` created in
+  the same transaction as the mastery update. Only the first attempt should
+  update mastery; later submits can be graded but not recorded. Add a test that
+  a second submit does not call `mastery.record`.
+
+  **Low 1: no test proves the rate limit holds under concurrent requests.**
+  - **Where:** `lib/db/rate-limits.ts:19-44`, `lib/db/rate-limits.test.ts`.
+  - **Problem:** the design is sound (Serializable transaction; reasoning in
+  focus area 4). But none of the tests at lines 37-97 runs two `acquire` calls
+  in parallel, and none checks that a P2034 error is retried or ends in a
+  refusal. The "a second concurrent request is refused" guarantee depends on
+  Postgres serializable isolation, and nothing tests it.
+  - **Scenario:** a later refactor drops `isolationLevel` or moves to a plain
+  `findMany` + `create`. Then `Promise.all([act(), act()])` lets two Claude runs
+  proceed at once and the hourly cap can be exceeded, with CI still green.
+  - **Fix:** add a PGlite test that runs `Promise.all` of N `acquire` calls for
+  one user against `maxConcurrent: 1` and `limit: 1`. Assert exactly one is
+  allowed and the rest are refused or throw. If PGlite cannot run concurrent
+  transactions, mock `$transaction` to throw P2034 and test the retry and
+  give-up path.
+
+  **Low 2: AI quota is spent on requests that never reach Claude.**
+  - **Where:** `app/repos/[id]/learn/[position]/actions.ts:70-76` and `:99-100`;
+  `lib/services/generate-lesson.ts:151-155`.
+  - **Problem:** `withRateLimit` records an event before the service checks
+  whether the lesson already exists (`learn.ts:98`), whether the topic exists,
+  or whether the follow-up question is empty or longer than 500 characters.
+  - **Scenario:** a student double-submits or clicks "Ask" with a
+  whitespace-only question. Each still uses 1 of the 20 hourly AI slots, and the
+  `maxConcurrent: 1` slot blocks them meanwhile. This fails closed, so it is
+  not a security bypass.
+  - **Fix:** check the question (trim, length) in the action before
+  `withRateLimit`. Optionally run the "lesson already saved" check before
+  acquiring the limit.
+
+  **Low 3: an action killed by the platform locks the user out of AI for 10
+  minutes.**
+  - **Where:** `lib/services/rate-limit.ts:34-38`, `lib/rules/rate-limit.ts:27`,
+  `lib/services/generate-lesson.ts:93`, `lib/ai/claude.ts:66`.
+  - **Problem:** one lesson request can make 2 agent runs (regeneration). Each
+  run allows up to 12 iterations, a 60 s timeout per call and 1 SDK retry. No
+  `maxDuration` is set anywhere under `app/`. If the serverless function is
+  killed, the `finally` that calls `store.finish` never runs, so the event stays
+  "running" until `IN_FLIGHT_STALE_MS` (10 minutes) passes.
+  - **Scenario:** a slow repo makes the function time out on Vercel, and the
+  student sees "Another AI request is still running" for 10 minutes. This fails
+  closed. There is a second, smaller problem: if `finish` itself throws, it
+  hides an otherwise successful result and the user sees the generic error.
+  - **Fix:** set `export const maxDuration` on the Learn route consistent with
+  the worst case, and keep the stale window just above it. Wrap `finish` in
+  try/catch with a type-only log so it cannot mask the result.
+
+  **Info 1: the "at most 12 model iterations" rule in docs/security.md A04 is
+  exceeded per user request.**
+  - **Where:** `lib/services/generate-lesson.ts:19,93`; the same pattern already
+  exists at `lib/services/generate-knowledge-map.ts:11,59`.
+  - **Detail:** `MAX_ATTEMPTS = 2` means one regeneration, which PRD §6 requires
+  for invalid citations. Combined with the SDK's `maxRetries: 1`, one user
+  request can use up to 24 model iterations and more than one retry. This is
+  consistent with the existing knowledge map code but not with the literal A04
+  wording.
+  - **Fix:** either update A04 to say "12 iterations per agent run, one
+  regeneration", or set `max_iterations` to 6 per attempt.
+
+  **Info 2: any answer the model generates from repo content can be wrong or
+  steered.**
+  - **Detail:** repo text could still steer which option the model marks as
+  correct (`answerIndex`). The schema, citation checks and server side grading
+  limit the impact to one wrong quiz answer. Nothing to change now; worth
+  keeping in mind for F5 verdicts.
+
+  ## The four focus areas
+
+  **1. A01 access control in the Learn actions and page: sound.**
+  - All three actions call `getCurrentUser()` first. They reject non-string or
+  non-`[a-z0-9]{1,64}` repo ids and positions that are not integers in [0,
+  `MAX_TOPICS`) (`actions.ts:21-29`). The follow-up question must be a string
+  (`:96`); quiz `answers` are checked as `unknown` in `gradeQuiz`
+  (`lib/rules/learn.ts:126-133`).
+  - Every lookup goes through `findTopic` in `lib/services/learn.ts:54-64`. That
+  calls `repos.getByIdForUser(userId, repoId)` first, which is `findFirst({
+  where: { id: repoId, userId } })` (`lib/db/repos.ts:57-58`). Only then are
+  `lessons.findTopic(repo.id, ...)` and `getFileContents(found.repo.id)` used,
+  so topic, lesson and file reads are always scoped to a repo the user owns.
+  Another user's repo id returns `notFound`, which is logged with no user data.
+  - There is no separate "quiz id"; the quiz is reached only through repo and
+  position.
+  - The page (`page.tsx`) redirects signed out users, checks `position` with
+  `^\d{1,2}$`, and calls `getLesson` with `user.id`. Any failure leads to
+  `notFound()`.
+  - Both AI actions (lesson, follow-up) are wrapped in `withRateLimit(user.id,
+  'ai', ...)`. Tests cover the signed out case, bad input, another user's repo,
+  and the rate limit refusal.
+
+  **2. Prompt injection in `generate-lesson.ts`: sound.**
+  - The system prompt holds only the trusted task text plus the `UNTRUSTED_REPO`
+  notice (`lib/ai/claude.ts:13-18,89`).
+  - Topic title and summary (model output derived from the repo) go only into
+  the user turn, as JSON labelled "data, not instructions"
+  (`generate-lesson.ts:74-83`). The student's question is also JSON-encoded
+  (`:161`).
+  - Replies are parsed with zod and length caps (`:44-59`). Citations are
+  checked with `citationProblem` against real paths and line counts
+  (`lib/rules/learn.ts:34-43`, `lib/rules/citations.ts:45-52`), and an invalid
+  reply is regenerated once.
+  - The regeneration prompt contains only error messages by position and never
+  repeats model text (`lib/rules/learn.ts:31-32`).
+  - The agent tools are read-only over an in-memory snapshot. Paths are checked
+  with `isRepoRelative`, and output is capped at 400 lines, 300 characters per
+  line, 50 search hits and 20k characters per call (`lib/ai/repo-tools.ts`).
+  - The A04 limits are set in `claude.ts`: `max_iterations: 12` (`:11,85`),
+  `timeout: 60_000`, `maxRetries: 1` (`:66`). The per-request total is discussed
+  in Info 1.
+  - Model output is rendered as plain text, and `dangerouslySetInnerHTML`
+  appears nowhere in `app/` or `lib/`. Citation links are always
+  `https://github.com/` with each segment run through `encodeURIComponent`
+  (`citation-links.tsx:3-12`).
+
+  **3. Quiz answers never reach the client: sound. Replay is not (Medium 1).**
+  - `getLesson` returns `toPublic(lesson)`, which removes `answerIndex`
+  (`lib/services/learn.ts:66-72`), and a test checks this (`learn.test.ts:79`).
+  - `page.tsx` passes only `lesson.quiz` (`PublicQuizQuestion[]`) to the client
+  component `QuizForm`. `GenerateLessonForm` and `FollowUpForm` receive only ids
+  and owner/name.
+  - `generateLessonAction` returns only `{status}`. The full lesson stays on the
+  server; `refresh()` re-renders it through the public path.
+  - Grading is entirely server side against the stored lesson. The client sends
+  only option indices, so no score can come from the client.
+  - `answerIndex` reaches the browser only in the graded response, after
+  submission, which is intended. Repeat submissions, however, are unlimited and
+  unrecorded.
+
+  **4. Rate limit transaction in `lib/db/rate-limits.ts`: sound, with a test gap
+  (Low 1).**
+  - Prisma only, no raw SQL anywhere in `app/` or `lib/`. The migration SQL is
+  generated.
+  - It is keyed by `(userId, bucket)` and indexed on `(userId, bucket,
+  startedAt)`.
+  - delete-stale, `findMany` and `create` run in one interactive `$transaction`
+  at Serializable isolation. Postgres SSI aborts one of two concurrent
+  read-then-insert transactions (write skew), so both cannot pass. On P2034 it
+  retries up to 3 times and then throws.
+  - Any error fails closed: the action's catch returns a generic "Something went
+  wrong", so the request is denied, not allowed.
+  - Window logic (`lib/rules/rate-limit.ts:37-44`) is a sliding window that
+  excludes events exactly one window old. The cleanup cutoff is `max(window,
+  stale)`, so no event that still matters is deleted. A request is recorded only
+  when allowed. `finish` runs in `finally`.
+  - One possible availability note: on a small table the planner may use a
+  sequential scan, taking relation-level predicate locks. Concurrent requests
+  from different users would then also conflict and retry. That costs latency,
+  not a security gap.
+
+  ## Other checks
+  - **A09 logs:** only action names and `error.name` are logged, never messages,
+  tokens, questions or repo content.
+  - **A05:** error messages to users are generic, and `ClaudeUnavailableError`
+  hides SDK details.
+  - **Secrets:** no `NEXT_PUBLIC_*` and no hardcoded secrets. `GITHUB_TOKEN` and
+  the Anthropic key are read from the server environment only.
+  - **Import action:** now rate limited per user before any GitHub fetch. There
+  is no new SSRF path in this diff.
+
+  ## Relevant files
+  - app/repos/[id]/learn/[position]/actions.ts
+  - app/repos/[id]/learn/[position]/page.tsx
+  - app/repos/[id]/learn/[position]/quiz-form.tsx
+  - lib/services/learn.ts
+  - lib/services/generate-lesson.ts
+  - lib/rules/learn.ts
+  - lib/db/rate-limits.ts
+  - lib/db/rate-limits.test.ts
+  - lib/services/rate-limit.ts
+  - lib/rules/rate-limit.ts
+  - lib/ai/claude.ts
+  - lib/ai/repo-tools.ts
+
+⏺ The security reviewer found no Critical or High issues in git diff 
+  origin/main...HEAD. It found one Medium issue that isn't exploitable yet, plus
+  some Low and Info items. npm audit reports only 1 low-severity vulnerability,
+  so that CI check passes. Nothing was edited.
+
+  Your four focus areas
+
+  Area: A01 in Learn actions.ts / page.tsx
+  Verdict: Sound
+  What the reviewer checked: All three actions call getCurrentUser() and
+  validate
+    the repo id and position. Every lookup first goes through
+    repos.getByIdForUser(userId, repoId) (lib/db/repos.ts:57), so another user's
+
+    repo gives notFound. Both AI actions are rate limited.
+  ────────────────────────────────────────
+  Area: Prompt injection in generate-lesson.ts
+  Verdict: Sound
+  What the reviewer checked: Repo-derived topic text and the student's question
+    go into the user turn as JSON marked as data, never into the system prompt.
+    Replies are checked with zod, and invalid citations trigger one
+  regeneration.
+     Tools are read-only and their output is capped. No dangerouslySetInnerHTML
+    anywhere.
+  ────────────────────────────────────────
+  Area: Quiz answers reaching the client
+  Verdict: Sound before submission
+  What the reviewer checked: toPublic() strips answerIndex and a test covers it
+    (learn.test.ts:79). QuizForm only receives the public quiz. Grading happens
+    on the server. The correct answers appear only in the response after a
+    submission.
+  ────────────────────────────────────────
+  Area: Rate limit transaction in rate-limits.ts
+  Verdict: Sound
+  What the reviewer checked: It is Prisma only, keyed by (userId, bucket), and
+    runs in one Serializable transaction that retries 3 times on P2034. Every
+    error path refuses the request rather than letting it through.
+
+  Findings
+
+  Medium: the quiz can be resubmitted to farm mastery once #12 connects mastery
+  (lib/services/learn.ts:126-147, actions.ts:114-132)
+  - Every quiz submission is graded and recorded, and the response shows the
+    correct answers.
+  - A student can submit once, then resubmit the correct answers about 4 times
+    to reach 100.
+  - No mastery store is connected yet (TODO at actions.ts:47), so nothing is
+    affected today.
+  - Fix: store one quiz attempt per (userId, topicId), unique and written in the
+    same transaction as the mastery update. Only the first attempt should
+    count. Add a test that a second submission does not call mastery.record.
+
+  Low 1: no test proves the rate limit holds under concurrent requests
+  (rate-limits.test.ts)
+  - Removing the Serializable setting later would keep CI green while letting
+    concurrent requests through.
+  - Fix: a PGlite test that runs N acquire calls with Promise.all and asserts
+    exactly one is allowed. If PGlite can't run concurrent transactions, mock a
+    P2034 error instead and test the retry and give-up path.
+
+  Low 2: requests that never reach Claude still use up rate-limit quota
+  (actions.ts:70-76, 99-100)
+  - An empty or too-long follow-up question, or a lesson that already exists,
+    still spends 1 of the 20 hourly slots.
+  - Fix: check the question (trim and length) before calling withRateLimit.
+
+  Low 3: an action killed by a timeout locks the user out of AI for 10 minutes
+  (lib/services/rate-limit.ts:34-38)
+  - There is no maxDuration under app/. If Vercel kills the function, the
+    finally that releases the slot never runs.
+  - A throwing finish can also hide a successful result.
+  - Fix: set export const maxDuration on the Learn route, keep the stale window
+    just above it, and wrap finish in try/catch.
+
+  Info 1: the A04 "12 iterations" limit is per agent run, not per request
+  - One regeneration (MAX_ATTEMPTS = 2) plus the SDK retry allows up to 24 model
+    iterations per request.
+  - The knowledge map code already does the same.
+  - Fix: either update A04 in docs/security.md to say "per agent run, one
+    regeneration", or cap each attempt at 6 iterations.
+
+  Info 2: text in the repo could still steer which quiz option the model marks
+  as correct. The damage is limited to one wrong quiz answer, so nothing to
+  change now, but it's worth keeping in mind for the F5 verdicts.
+
+  Logging (A09), error messages to users (A05), secrets, and the SSRF path for
+  imports are all clean.
+
+  The Medium finding is best fixed together with #12 rather than in these PRs.
+  Low 2 and Low 3 are small enough to fix on this branch before merging.
+
+✻ Brewed for 14s · done 12:47 PM
+
+⏺ Agent "Security review of branch diff" finished · 1m 33s

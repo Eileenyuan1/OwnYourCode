@@ -9,7 +9,7 @@
 | Hooks | [.claude/settings.json](../.claude/settings.json); log [18](session-logs/18-hooks-demo.txt) |
 | MCP | [.mcp.json](../.mcp.json); [setup](hw5/mcp-setup.md); logs [20](session-logs/20-playwright-mcp.txt), [22](session-logs/22-playwright-mcp-peixin.txt); RipZou signed-out `/repos` log [21](session-logs/21-playwright-mcp-ripzou.txt) |
 | HW5 retrospective | [Peixin](hw5/retrospective-peixin.md), [RipZou](hw5/retrospective-ripzou.md) |
-| Agent | [security-reviewer](../.claude/agents/security-reviewer.md); logs 13, 15, 16, 17 |
+| Agent | [security-reviewer](../.claude/agents/security-reviewer.md); logs 13, 15, 16, 17, [27](session-logs/27-security-review-rate-limit-learn.txt) (#26 and #13; findings fixed in [#42](https://github.com/Eileenyuan1/OwnYourCode/pull/42), [#43](https://github.com/Eileenyuan1/OwnYourCode/pull/43)) |
 | Worktrees, parallel work | logs 14, 15, 17; [#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25), [#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30), [#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32) |
 | Writer/reviewer, C.L.E.A.R., AI disclosure | teammate reviews on [#18](https://github.com/Eileenyuan1/OwnYourCode/pull/18), [#19](https://github.com/Eileenyuan1/OwnYourCode/pull/19), [#22](https://github.com/Eileenyuan1/OwnYourCode/pull/22), [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24), [#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25), [#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30), [#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32); Claude review bot on every PR |
 | TDD, red then green | `git log --grep='^test:'`: #1 to #3, #9, #10, #11, #12, #15, #20 |
