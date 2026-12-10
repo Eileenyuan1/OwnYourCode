@@ -173,6 +173,20 @@ describe('importRepoAction', () => {
       expect(fetchRepoTreeMock).not.toHaveBeenCalled()
     })
 
+    it.each(['http://github.com/a/b', 'https://gitlab.com/a/b'])(
+      'rejects %s without touching the database or the limit (E2E has no database)',
+      async (badUrl) => {
+        const state = await importRepoAction(initialImportState, formWith(badUrl))
+
+        expect(state).toEqual({
+          status: 'error',
+          error: 'Expected a URL like https://github.com/{owner}/{repo}',
+        })
+        expect(createRateLimitStore).not.toHaveBeenCalled()
+        expect(rateLimits.acquire).not.toHaveBeenCalled()
+      },
+    )
+
     it('does not count a request with no URL', async () => {
       await importRepoAction(initialImportState, formWith(''))
 

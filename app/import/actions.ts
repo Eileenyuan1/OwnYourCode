@@ -5,6 +5,7 @@ import { getDb } from '@/lib/db/client'
 import { createRateLimitStore } from '@/lib/db/rate-limits'
 import { lazyRepoStore } from '@/lib/db/repos'
 import { fetchRepoTree } from '@/lib/github/fetch-repo-tree'
+import { parseGitHubUrl } from '@/lib/rules/repo-import'
 import { importRepoForUser, type ImportRepoForUserResult } from '@/lib/services/import-repo'
 import { withRateLimit, type RateLimitedResult } from '@/lib/services/rate-limit'
 import type { ImportState } from './import-state'
@@ -29,6 +30,10 @@ export async function importRepoAction(
   if (url.length > MAX_URL_LENGTH) {
     return { status: 'error', error: 'That URL is too long.' }
   }
+
+  // Checked before the rate limit, so a bad URL spends no quota and needs no database.
+  const parsed = parseGitHubUrl(url.trim())
+  if (!parsed.ok) return { status: 'error', error: parsed.error }
 
   const token = process.env.GITHUB_TOKEN || undefined
   let limited: RateLimitedResult<ImportRepoForUserResult>
