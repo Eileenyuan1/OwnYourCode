@@ -33,40 +33,87 @@ export type AiMockResult<T> = ({ ok: true } & T) | { ok: false; error: AiMockErr
 
 export type MasteryUpdate = { topicId: string; outcome: MasteryOutcome }
 
+function fail(error: AiMockError): { ok: false; error: AiMockError } {
+  return { ok: false, error }
+}
+
 export function createAiMockSession(
-  _userId: string,
-  _repoOwnerId: string,
-  _questions: { id: string; topicId: string }[],
+  userId: string,
+  repoOwnerId: string,
+  questions: { id: string; topicId: string }[],
 ): AiMockResult<{ session: AiMockSession }> {
-  throw new Error('not implemented')
+  if (userId !== repoOwnerId) return fail('not_candidate')
+  return {
+    ok: true,
+    session: {
+      candidateId: userId,
+      status: 'not_started',
+      questions: questions.map(({ id, topicId }) => ({ id, topicId, verdict: null, followUp: null })),
+    },
+  }
 }
 
-export function currentTurn(_session: AiMockSession): Turn | null {
-  throw new Error('not implemented')
+/** The first question still waiting on an answer or on its follow-up answer. */
+export function currentTurn(session: AiMockSession): Turn | null {
+  for (const question of session.questions) {
+    if (question.verdict === null) return { questionId: question.id, stage: 'answer' }
+    if (question.followUp && question.followUp.verdict === null) {
+      return { questionId: question.id, stage: 'follow_up' }
+    }
+  }
+  return null
 }
 
+/** PRD §5.3: only the candidate answers, only the current turn, never after completion. */
 export function checkCanAnswer(
-  _session: AiMockSession,
-  _userId: string,
-  _questionId: string,
+  session: AiMockSession,
+  userId: string,
+  questionId: string,
 ): AiMockResult<{ turn: Turn }> {
-  throw new Error('not implemented')
+  if (userId !== session.candidateId) return fail('not_candidate')
+  const turn = currentTurn(session)
+  if (session.status === 'completed' || !turn) return fail('session_completed')
+  if (turn.questionId !== questionId) return fail('not_current_question')
+  return { ok: true, turn }
 }
 
+/**
+ * Records the verdict on the current turn. An unclear first answer opens the one follow-up;
+ * the follow-up answer never opens another. The session completes once every question is
+ * resolved, and every verdict counts toward the topic's mastery (PRD §5.2).
+ */
 export function recordVerdict(
-  _session: AiMockSession,
-  _userId: string,
-  _questionId: string,
-  _verdict: Verdict,
+  session: AiMockSession,
+  userId: string,
+  questionId: string,
+  verdict: Verdict,
 ): AiMockResult<{
   session: AiMockSession
   turn: Turn
   followUpAsked: boolean
   masteryUpdate: MasteryUpdate
 }> {
-  throw new Error('not implemented')
+  const allowed = checkCanAnswer(session, userId, questionId)
+  if (!allowed.ok) return allowed
+  const { turn } = allowed
+
+  const followUpAsked = turn.stage === 'answer' && verdict === 'unclear'
+  const questions = session.questions.map((question) => {
+    if (question.id !== questionId) return question
+    if (turn.stage === 'follow_up') return { ...question, followUp: { verdict } }
+    return { ...question, verdict, followUp: followUpAsked ? { verdict: null } : null }
+  })
+  const next = { ...session, questions }
+  const topicId = session.questions.find((question) => question.id === questionId)!.topicId
+  return {
+    ok: true,
+    session: { ...next, status: currentTurn(next) ? 'in_progress' : 'completed' },
+    turn,
+    followUpAsked,
+    masteryUpdate: { topicId, outcome: verdict },
+  }
 }
 
-export function canViewReport(_session: AiMockSession, _userId: string): boolean {
-  throw new Error('not implemented')
+export function canViewReport(session: AiMockSession, userId: string): boolean {
+  return userId === session.candidateId && session.status === 'completed'
 }

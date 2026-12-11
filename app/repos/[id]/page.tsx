@@ -2,13 +2,16 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Suspense } from 'react'
+import { CreateAiMockForm } from '@/app/ai-mocks/create-ai-mock-form'
 import { CreatePeerMockForm } from '@/app/peer-mocks/create-peer-mock-form'
 import { getCurrentUser } from '@/lib/auth/current-user'
+import { createAiMockStore } from '@/lib/db/ai-mocks'
 import { getDb } from '@/lib/db/client'
 import { createKnowledgeMapStore } from '@/lib/db/knowledge-maps'
 import { createMasteryStore } from '@/lib/db/mastery'
 import { createPeerMockStore } from '@/lib/db/peer-mocks'
 import { createRepoStore } from '@/lib/db/repos'
+import { listAiMocks } from '@/lib/services/ai-mock'
 import { getKnowledgeMap } from '@/lib/services/knowledge-map'
 import { listPeerMocks } from '@/lib/services/peer-mock'
 import { GenerateMapForm } from './generate-map-form'
@@ -49,6 +52,12 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
         store: createPeerMockStore(db),
       })
     : null
+  const aiMocks = topics
+    ? await listAiMocks(user.id, repo.id, {
+        repos: createRepoStore(db),
+        store: createAiMockStore(db),
+      })
+    : null
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -74,6 +83,32 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
           </>
         )}
       </section>
+      {topics && (
+        <section aria-labelledby="ai-mock" className="flex flex-col gap-4">
+          <h2 id="ai-mock" className="text-xl font-semibold">
+            AI mock interview
+          </h2>
+          <p className="text-zinc-600 dark:text-zinc-400">
+            Answer 5 questions about this code in writing. Claude checks each answer against the
+            files, asks one follow-up when an answer is vague, and updates your topic mastery.
+          </p>
+          <CreateAiMockForm repoId={repo.id} />
+          {aiMocks?.ok && aiMocks.sessions.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {aiMocks.sessions.map((session) => (
+                <li key={session.id}>
+                  <Link href={`/ai-mocks/${session.id}`} className="underline">
+                    {session.createdAt.toUTCString()}
+                  </Link>{' '}
+                  <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                    {session.status.replace('_', ' ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {topics && (
         <section aria-labelledby="peer" className="flex flex-col gap-4">
           <h2 id="peer" className="text-xl font-semibold">
