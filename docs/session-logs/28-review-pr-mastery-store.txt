@@ -1,0 +1,153 @@
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Opus 5.5 · Claude Enterprise
+ ▝▝   ▝▝   <worktree>
+
+
+❯ /review-pr feat/mastery-store. This PR is stacked on feat/learn-mode, so diff 
+against origin/feat/learn-mode instead of origin/main. Linked issue: #12.       
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+⏺ security-reviewer(Security review mastery PR)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Checks are green on the branch (550 tests pass, and typecheck, Prettier and
+  prisma validate are clean). The security reviewer is still running. I'll write
+  the review once it reports back.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Still waiting on the security reviewer. My own read of the diff is done.
+
+⏺ fork(Await security review result)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ Stop Task
+  ⎿  Error: Task a466da6ff28c008f4 is not running (status: completed)
+
+⏺ Agent "Await security review result" finished · 1s
+
+⏺ That stray fork did nothing and has finished. I'm drafting the review while
+  the security reviewer runs.
+
+  Made 1 scratchpad edit +47 (ctrl+o to expand)
+
+› Message from security-reviewer
+  I found no security problems in `git diff
+  origin/feat/learn-mode...origin/feat/mastery-store` (head fe5b51f). There is
+  one low-severity cleanup item. I only read the code; I did not run the tests
+  or `npm audit`.
+
+  **What I checked**
+  - **A01, quiz action (`app/repos/[id]/learn/[position]/actions.ts:130-135`):**
+  `submitQuiz` still checks access before saving anything. The order is:
+  sign-in check, then `validTarget`, then `findTopic` in
+  `lib/services/learn.ts:153`, which calls `repos.getByIdForUser(userId,
+  repoId)`, then the lesson check, then grading. Only after all that does
+  `mastery.record` run (`lib/services/learn.ts:163`). The topic ids come from
+  `found.topic.id` on the server, never from the client, and every Mastery and
+  QuizAttempt row is keyed to the signed-in user's id.
+  - **A01, weak topics on the repo page (`app/repos/[id]/page.tsx:27-40`):**
+  `weakTopics` only runs after `getKnowledgeMap` has checked the repo with
+  `getByIdForUser`. The `findMany` filters topics by `repoId` and scores by `{
+  where: { userId } }` (`lib/db/mastery.ts:66-74`), so it never returns another
+  user's scores. The "callers check ownership" comment at `lib/db/mastery.ts:34`
+  matches both callers.
+  - **Race on the first attempt (`lib/db/mastery.ts:36-61`):** `createMany` with
+  `skipDuplicates` (ON CONFLICT DO NOTHING) on the unique `(userId, topicId)`
+  index runs inside the transaction. If two submits arrive together, the second
+  waits for the first to commit and then gets `count 0`, so only one updates the
+  score. If the first rolls back, the second can still claim the attempt. Since
+  only the claimer touches Mastery, the read and upsert cannot double-count.
+  This also fixes the old claim-then-release gap.
+  - **Data exposure:** `ReviewFirst` shows only the title, position and score of
+  the user's own topics through `Link`. There is no `dangerouslySetInnerHTML`
+  and no repo content is shown.
+  - **Logging:** nothing new is logged. The existing `logFailure` and
+  `logNotFound` lines log only the error type and the denial, with no ids or
+  contents.
+  - **Migration:** no raw SQL at runtime; it only adds the table, its unique
+  index and a cascade foreign key to `KnowledgeTopic`.
+
+  **Finding**
+  - **Low (cleanup), `lib/services/learn.ts:19-21` and
+  `lib/db/lessons.ts:71-88`:** `claimFirstAttempt` and `releaseAttempt` are no
+  longer called. `releaseAttempt` deletes a user's QuizAttempt row without
+  checking ownership. If someone wires it in again, a user could reset their
+  first attempt and retake the quiz for more points. **Fix:** remove both
+  functions from the `LessonStore` type and from `lib/db/lessons.ts`, along with
+  their tests.
+
+⏺ Agent "Security review mastery PR" finished · 21s
+
+  Made 1 scratchpad edit +13 -5, ran 1 shell command (ctrl+o to expand)
+
+⏺ I recommend approving feat/mastery-store (#12): all five acceptance criteria
+  in the issue are met and tested, and there are no blocking findings. The
+  review is saved at <scratchpad>/review-feat-mastery-store.md, ready to post with
+  /post-review.
+
+  I diffed against origin/feat/learn-mode as you asked. On a temporary checkout
+  of the branch, all 550 tests passed, and typecheck, ESLint, Prettier and
+  prisma validate were clean. I've deleted that checkout. The security-reviewer
+  agent found no security problems.
+
+  Findings worth acting on:
+  - Leftover functions (nit): claimFirstAttempt and releaseAttempt are no longer
+    called. The PR moved the first-attempt check into the mastery store's
+    record, which saves the attempt and the score together. releaseAttempt also
+    deletes a user's quiz attempt without checking who owns it. If it were ever
+    wired back in, someone could reset their first attempt and retake the quiz,
+    whose answers are shown after grading, to gain points. I asked for both
+    functions to be removed before merge, either in this PR or a linked
+    follow-up.
+  - Missing test (nit): no test checks that the repo page passes the signed-in
+    user's id to weakTopics. The store's own tests cover filtering by user, but
+    not this call from the page.
+  - Where weak topics appear (question): the PRD says weak topics are
+    recommended in Learn mode, but the PR shows them on the knowledge map page,
+    linked to each lesson. I asked whether that's enough or the lesson page
+    should also point to them.
+  - AI Mock and Peer Mock (question): record skips any topic the user has
+    already answered a quiz on. Those two modes will need their own way to
+    update scores.
+
+  Checked and fine:
+  - Access: the quiz action checks that the user owns the repo before saving any
+    score.
+  - Two quiz submits at once: a unique index means only one of them counts.
+  - Rollback: if saving fails, nothing is kept, so the first attempt is still
+    available. A real-database test proves this.
+
+✻ Churned for 1m 28s · done 11:06 PM
+
+❯ /post-review                                                                  
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The PR for feat/mastery-store is #44, opened by RipZou, so you can review it.
+  The review's verdict is Approve, and it contains no home directory path, email
+  or token. Run this to post it:
+
+  ! gh pr review 44 --approve --body-file <scratchpad>/review-feat-mastery-store.md
+
+  Tell me once it has run, and I'll check on GitHub that the review appears on
+  the PR.
+
+✻ Baked for 6s · done 11:08 PM
+
+!  gh pr review 44 --approve --body-file <scratchpad>/review-feat-mastery-store.md    
+  ⎿  (Bash completed with no output)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Your approval is posted on PR #44. GitHub lists it as your latest review, with
+  the full C.L.E.A.R. text, and the PR now shows as approved.
+
+  The approval asks RipZou to remove the unused claimFirstAttempt /
+  releaseAttempt functions before merge, either in this PR or a follow-up linked
+  to #12.
+
+✻ Crunched for 5s · done 11:08 PM
