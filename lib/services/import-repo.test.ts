@@ -286,7 +286,11 @@ describe('importRepoForUser', () => {
     })
 
     it('a repo with no kept files returns the §5.1 explanation', async () => {
-      const deps = fakeDepsWithStore({ ok: true, commitSha: SHA, files: [{ path: 'yarn.lock', size: 10 }] })
+      const deps = fakeDepsWithStore({
+        ok: true,
+        commitSha: SHA,
+        files: [{ path: 'yarn.lock', size: 10 }],
+      })
 
       const result = await importRepoForUser('user-1', url, deps)
 

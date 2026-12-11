@@ -141,7 +141,13 @@ describe('createRepoStore', () => {
       await db.repo.update({ where: { id: created.id }, data: { commitSha: '' } })
       await db.repoFile.updateMany({ where: { repoId: created.id }, data: { content: 'old' } })
       await db.knowledgeTopic.create({
-        data: { repoId: created.id, position: 0, title: 'T', summary: 'S', citations: ['src/a.ts'] },
+        data: {
+          repoId: created.id,
+          position: 0,
+          title: 'T',
+          summary: 'S',
+          citations: ['src/a.ts'],
+        },
       })
       return created
     }
