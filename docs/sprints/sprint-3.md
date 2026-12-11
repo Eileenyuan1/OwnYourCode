@@ -13,9 +13,9 @@
 | [#15](https://github.com/Eileenyuan1/OwnYourCode/issues/15) | RipZou | Peer mock pages on the §5.4 rules |
 | [#12](https://github.com/Eileenyuan1/OwnYourCode/issues/12) | RipZou | Save mastery, recommend weak topics |
 | [#26](https://github.com/Eileenyuan1/OwnYourCode/issues/26) | Eileen | Per-user rate limit |
-| [#27](https://github.com/Eileenyuan1/OwnYourCode/issues/27) | Eileen | Pin imports to one commit |
+| [#27](https://github.com/Eileenyuan1/OwnYourCode/issues/27) | RipZou | Pin imports to one commit |
 
-#26 lands first.
+#26 lands first. The #13 quiz saves scores through the #12 mastery store, so #12 lands before #13.
 
 ## Retrospective
 
