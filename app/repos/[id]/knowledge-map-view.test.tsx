@@ -8,6 +8,7 @@ describe('KnowledgeMapView', () => {
   it('lists each topic with citations linked to the lines on GitHub', () => {
     render(
       <KnowledgeMapView
+        repoId="repo1"
         owner="own"
         name="app"
         topics={[
@@ -26,7 +27,10 @@ describe('KnowledgeMapView', () => {
 
     expect(screen.getByRole('heading', { name: 'Auth' })).toBeTruthy()
     expect(screen.getByText('JWT sessions.')).toBeTruthy()
-    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
+    const hrefs = screen
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href'))
+      .filter((href) => href?.startsWith('https://'))
     expect(hrefs).toEqual([
       'https://github.com/own/app/blob/HEAD/src/auth.ts#L3-L9',
       'https://github.com/own/app/blob/HEAD/src/a%20b.ts#L4',
@@ -34,9 +38,21 @@ describe('KnowledgeMapView', () => {
     ])
   })
 
+  it('links each topic to its Learn page by position (F4)', () => {
+    const topic = { title: 'T', summary: 's', citations: [] }
+    render(<KnowledgeMapView repoId="repo1" owner="own" name="app" topics={[topic, topic]} />)
+
+    const learn = screen.getAllByRole('link', { name: /learn/i })
+    expect(learn.map((a) => a.getAttribute('href'))).toEqual([
+      '/repos/repo1/learn/0',
+      '/repos/repo1/learn/1',
+    ])
+  })
+
   it('renders model text as plain text, not HTML', () => {
     render(
       <KnowledgeMapView
+        repoId="repo1"
         owner="own"
         name="app"
         topics={[{ title: '<img src=x onerror=alert(1)>', summary: 's', citations: [] }]}

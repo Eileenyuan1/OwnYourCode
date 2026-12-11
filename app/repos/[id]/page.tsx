@@ -4,10 +4,12 @@ import { Suspense } from 'react'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getDb } from '@/lib/db/client'
 import { createKnowledgeMapStore } from '@/lib/db/knowledge-maps'
+import { createMasteryStore } from '@/lib/db/mastery'
 import { createRepoStore } from '@/lib/db/repos'
 import { getKnowledgeMap } from '@/lib/services/knowledge-map'
 import { GenerateMapForm } from './generate-map-form'
 import { KnowledgeMapView } from './knowledge-map-view'
+import { ReviewFirst } from './review-first'
 
 // The map action can run two agent turns; stays below IN_FLIGHT_STALE_MS (lib/rules/rate-limit.ts).
 export const maxDuration = 300
@@ -34,6 +36,8 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
   }
 
   const { repo, topics } = view
+  // PRD F6: the repo is the user's (checked above), and scores are read for this user only.
+  const weak = await createMasteryStore(db).weakTopics(user.id, repo.id)
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -42,12 +46,13 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
           {repo.files.length} {repo.files.length === 1 ? 'file' : 'files'} imported
         </p>
       </div>
+      <ReviewFirst repoId={repo.id} topics={weak} />
       <section aria-labelledby="map" className="flex flex-col gap-4">
         <h2 id="map" className="text-xl font-semibold">
           Knowledge map
         </h2>
         {topics ? (
-          <KnowledgeMapView owner={repo.owner} name={repo.name} topics={topics} />
+          <KnowledgeMapView repoId={repo.id} owner={repo.owner} name={repo.name} topics={topics} />
         ) : (
           <>
             <p className="text-zinc-600 dark:text-zinc-400">

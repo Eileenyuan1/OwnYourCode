@@ -7,7 +7,7 @@
 | A01 Access control | Every route and server action checks the user may access the repo or session. PRD §5.4 enforced server side. |
 | A02 Crypto | Invite tokens: `crypto.randomBytes(32)`, expire in 7 days. |
 | A03 Injection | Prisma only, no raw SQL. No `dangerouslySetInnerHTML` with repo content. Repo content is data, never prompt instructions. |
-| A04 Insecure design | Agent tools are read-only, scoped to one repo, and cap their output. One user request per interview turn, using at most 12 model iterations, a 60 s timeout per call, and one retry. |
+| A04 Insecure design | Agent tools are read-only, scoped to one repo, and cap their output. One user request per interview turn. Each agent run uses at most 12 model iterations, a 60 s timeout per call, and one retry; a reply with invalid citations is regenerated once (PRD §6). AI pages set `maxDuration` to 300 s. |
 | A05 Misconfiguration | Secrets only in env vars, never `NEXT_PUBLIC_*`. No stack traces to users. |
 | A06 Vulnerable components | `npm audit` in CI. |
 | A07 Auth failures | GitHub OAuth via Auth.js only. |
