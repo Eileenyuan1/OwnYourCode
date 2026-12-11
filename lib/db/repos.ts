@@ -37,7 +37,6 @@ export function createRepoStore(db: PrismaClient): DbRepoStore {
     commitSha: string,
     files: RepoFile[],
   ) {
-    throw new Error('not implemented')
     try {
       // One nested write, so the repo and its files are saved together or not at all.
       return await db.repo.create({
@@ -45,6 +44,7 @@ export function createRepoStore(db: PrismaClient): DbRepoStore {
           userId,
           owner,
           name,
+          commitSha,
           files: {
             createMany: {
               data: files.map(({ path, size }, position) => ({ path, size, position })),
@@ -72,7 +72,27 @@ export function createRepoStore(db: PrismaClient): DbRepoStore {
     commitSha: string,
     files: RepoFile[],
   ): Promise<SavedRepo> {
-    throw new Error('not implemented')
+    return db.$transaction(async (tx) => {
+      // A01: only this user's row, and only while unpinned, so a concurrent refresh is a no-op.
+      const pinned = await tx.repo.updateMany({
+        where: { id: repoId, userId, commitSha: '' },
+        data: { commitSha },
+      })
+      if (pinned.count === 1) {
+        // The old files, their text, and the map came from an unpinned snapshot.
+        await tx.knowledgeTopic.deleteMany({ where: { repoId } })
+        await tx.repoFile.deleteMany({ where: { repoId } })
+        await tx.repoFile.createMany({
+          data: files.map(({ path, size }, position) => ({ repoId, path, size, position })),
+        })
+      }
+      const repo = await tx.repo.findFirst({
+        where: { id: repoId, userId },
+        select: savedRepoSelect,
+      })
+      if (!repo) throw new Error('Repo not found.')
+      return repo
+    })
   }
 
   return { findForUser, create, refresh, getByIdForUser }

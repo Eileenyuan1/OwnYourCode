@@ -1,6 +1,6 @@
 import type { RepoSnapshot } from '@/lib/ai/repo-tools'
 import { isRepoRelative } from '@/lib/rules/citations'
-import { MAX_FILE_SIZE } from '@/lib/rules/repo-import'
+import { isCommitSha, MAX_FILE_SIZE } from '@/lib/rules/repo-import'
 
 export type FetchFileContentsResult =
   { ok: true; repo: RepoSnapshot } | { ok: false; error: string }
@@ -14,13 +14,14 @@ export type FetchFileContentsOptions = {
 const RAW_GITHUB = 'https://raw.githubusercontent.com'
 const TIMEOUT_MS = 10_000
 
-function rawUrl(owner: string, repo: string, path: string): string {
+function rawUrl(owner: string, repo: string, commitSha: string, path: string): string {
   const encodedPath = path.split('/').map(encodeURIComponent).join('/')
-  return `${RAW_GITHUB}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/HEAD/${encodedPath}`
+  return `${RAW_GITHUB}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${commitSha}/${encodedPath}`
 }
 
 /**
- * Downloads the kept files of a public repo (default branch) as text.
+ * Downloads the kept files of a public repo as text, at the commit the import read (#27),
+ * so a push after the import cannot change what is downloaded.
  * Binary files (with a NUL byte) and files over the §5.1 size limit are left out.
  */
 export async function fetchFileContents(
@@ -30,12 +31,13 @@ export async function fetchFileContents(
   paths: readonly string[],
   options: FetchFileContentsOptions = {},
 ): Promise<FetchFileContentsResult> {
-  throw new Error('not implemented')
   // Defense in depth for A10: `.` and `..` survive encodeURIComponent and would change the URL.
   if (![owner, repo].every((s) => isRepoRelative(s) && !s.includes('/'))) {
     return { ok: false, error: 'Invalid repository name.' }
   }
   if (!paths.every(isRepoRelative)) return { ok: false, error: 'Invalid file path.' }
+  // Never fall back to HEAD: that would read a different snapshot than the import did.
+  if (!isCommitSha(commitSha)) return { ok: false, error: 'Invalid commit.' }
 
   const fetchImpl = options.fetch ?? fetch
   const concurrency = options.concurrency ?? 8
@@ -45,7 +47,7 @@ export async function fetchFileContents(
 
   async function download(path: string): Promise<string | null> {
     try {
-      const response = await fetchImpl(rawUrl(owner, repo, path), {
+      const response = await fetchImpl(rawUrl(owner, repo, commitSha, path), {
         cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(TIMEOUT_MS),

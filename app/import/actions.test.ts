@@ -236,7 +236,7 @@ describe('importRepoAction', () => {
       expect(lazyRepoStoreMock).toHaveBeenCalledWith(getDb)
       expect(getDb).not.toHaveBeenCalled()
       expect(store.findForUser).toHaveBeenCalledWith('user-1', 'owner', 'repo')
-      expect(store.create).toHaveBeenCalledWith('user-1', 'owner', 'repo', [
+      expect(store.create).toHaveBeenCalledWith('user-1', 'owner', 'repo', SHA, [
         { path: 'a.ts', size: 1 },
       ])
     })
