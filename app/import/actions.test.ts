@@ -16,6 +16,8 @@ vi.mock('@/lib/db/client', () => ({ getDb: vi.fn() }))
 vi.mock('@/lib/db/repos', () => ({ lazyRepoStore: vi.fn() }))
 vi.mock('@/lib/db/rate-limits', () => ({ createRateLimitStore: vi.fn() }))
 
+const SHA = '0123456789abcdef0123456789abcdef01234567'
+
 const fetchRepoTreeMock = vi.mocked(fetchRepoTree)
 const getCurrentUserMock = vi.mocked(getCurrentUser)
 const lazyRepoStoreMock = vi.mocked(lazyRepoStore)
@@ -29,6 +31,7 @@ const store = {
   findForUser: vi.fn<DbRepoStore['findForUser']>(),
   create: vi.fn<DbRepoStore['create']>(),
   getByIdForUser: vi.fn<DbRepoStore['getByIdForUser']>(),
+  refresh: vi.fn<DbRepoStore['refresh']>(),
 }
 
 function formWith(url?: string | Blob): FormData {
@@ -43,12 +46,14 @@ describe('importRepoAction', () => {
     getCurrentUserMock.mockResolvedValue({ id: 'user-1', name: 'Student' })
     vi.stubEnv('GITHUB_TOKEN', '')
     store.findForUser.mockReset().mockResolvedValue(null)
-    store.create.mockReset().mockImplementation(async (_userId, owner, name, files) => ({
+    store.create.mockReset().mockImplementation(async (_userId, owner, name, commitSha, files) => ({
       id: 'repo-1',
       owner,
       name,
+      commitSha,
       files,
     }))
+    store.refresh.mockReset()
     lazyRepoStoreMock.mockReset().mockReturnValue(store)
     rateLimits.acquire.mockReset().mockResolvedValue({ allowed: true, eventId: 'event-1' })
     rateLimits.finish.mockReset().mockResolvedValue()
@@ -109,6 +114,7 @@ describe('importRepoAction', () => {
   it('returns the kept files on success', async () => {
     fetchRepoTreeMock.mockResolvedValue({
       ok: true,
+      commitSha: SHA,
       files: [
         { path: 'src/index.ts', size: 120 },
         { path: 'package-lock.json', size: 5000 },
@@ -128,6 +134,23 @@ describe('importRepoAction', () => {
       repo: 'repo',
       files: [{ path: 'src/index.ts', size: 120 }],
     })
+    expect(store.create).toHaveBeenCalledWith('user-1', 'owner', 'repo', SHA, [
+      { path: 'src/index.ts', size: 120 },
+    ])
+  })
+
+  it('rejects a repo name of ".." before the rate limit or GitHub (#27)', async () => {
+    const state = await importRepoAction(
+      initialImportState,
+      formWith('https://github.com/o/...git'),
+    )
+
+    expect(state).toEqual({
+      status: 'error',
+      error: 'Expected a URL like https://github.com/{owner}/{repo}',
+    })
+    expect(rateLimits.acquire).not.toHaveBeenCalled()
+    expect(fetchRepoTreeMock).not.toHaveBeenCalled()
   })
 
   it('passes a GitHub error through', async () => {
@@ -140,7 +163,11 @@ describe('importRepoAction', () => {
 
   describe('rate limit (#26)', () => {
     it("checks the user's import limit, lazily, before calling GitHub", async () => {
-      fetchRepoTreeMock.mockResolvedValue({ ok: true, files: [{ path: 'a.ts', size: 1 }] })
+      fetchRepoTreeMock.mockResolvedValue({
+        ok: true,
+        commitSha: SHA,
+        files: [{ path: 'a.ts', size: 1 }],
+      })
 
       await importRepoAction(initialImportState, formWith('https://github.com/o/r'))
 
@@ -196,7 +223,11 @@ describe('importRepoAction', () => {
 
   describe('saving (#10)', () => {
     beforeEach(() => {
-      fetchRepoTreeMock.mockResolvedValue({ ok: true, files: [{ path: 'a.ts', size: 1 }] })
+      fetchRepoTreeMock.mockResolvedValue({
+        ok: true,
+        commitSha: SHA,
+        files: [{ path: 'a.ts', size: 1 }],
+      })
     })
 
     it('saves under the signed in user id, using the database client lazily', async () => {
@@ -233,6 +264,7 @@ describe('importRepoAction', () => {
         id: 'repo-9',
         owner: 'o',
         name: 'r',
+        commitSha: SHA,
         files: [{ path: 'saved.ts', size: 7 }],
       })
 
@@ -268,7 +300,11 @@ describe('importRepoAction', () => {
 
   describe('GitHub token', () => {
     beforeEach(() => {
-      fetchRepoTreeMock.mockResolvedValue({ ok: true, files: [{ path: 'a.ts', size: 1 }] })
+      fetchRepoTreeMock.mockResolvedValue({
+        ok: true,
+        commitSha: SHA,
+        files: [{ path: 'a.ts', size: 1 }],
+      })
     })
 
     it('passes GITHUB_TOKEN to the client when set', async () => {

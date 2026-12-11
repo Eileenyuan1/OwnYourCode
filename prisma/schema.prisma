@@ -16,6 +16,9 @@ model Repo {
   owner     String
   /// Lowercased, since GitHub names are case insensitive.
   name      String
+  /// The commit the files were read at (#27), so later downloads see the same snapshot.
+  /// Empty only for repos imported before #27; re-importing fills it.
+  commitSha String
   createdAt DateTime         @default(now())
   files     RepoFile[]
   topics    KnowledgeTopic[]

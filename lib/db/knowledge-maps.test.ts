@@ -31,7 +31,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await pg.exec('TRUNCATE "KnowledgeTopic", "RepoFile", "Repo" CASCADE')
-  const repo = await createRepoStore(db).create('user-1', 'own', 'app', [
+  const repo = await createRepoStore(db).create('user-1', 'own', 'app', '0123456789abcdef0123456789abcdef01234567', [
     { path: 'src/auth.ts', size: 10 },
     { path: 'README.md', size: 5 },
   ])

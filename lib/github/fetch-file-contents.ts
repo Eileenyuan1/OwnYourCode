@@ -26,9 +26,11 @@ function rawUrl(owner: string, repo: string, path: string): string {
 export async function fetchFileContents(
   owner: string,
   repo: string,
+  commitSha: string,
   paths: readonly string[],
   options: FetchFileContentsOptions = {},
 ): Promise<FetchFileContentsResult> {
+  throw new Error('not implemented')
   // Defense in depth for A10: `.` and `..` survive encodeURIComponent and would change the URL.
   if (![owner, repo].every((s) => isRepoRelative(s) && !s.includes('/'))) {
     return { ok: false, error: 'Invalid repository name.' }

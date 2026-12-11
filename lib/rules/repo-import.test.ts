@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { filterRepoFiles, parseGitHubUrl, shouldIgnorePath, type RepoFile } from './repo-import'
+import {
+  filterRepoFiles,
+  isCommitSha,
+  parseGitHubUrl,
+  shouldIgnorePath,
+  type RepoFile,
+} from './repo-import'
 
 describe('parseGitHubUrl', () => {
   describe('returns the owner and repo', () => {
@@ -45,6 +51,15 @@ describe('parseGitHubUrl', () => {
     })
   })
 
+  describe('rejects an owner or repo that is "." or ".." after stripping .git (#27)', () => {
+    it.each(['https://github.com/o/...git', 'https://github.com/o/..git'])('%s', (url) => {
+      expect(parseGitHubUrl(url)).toEqual({
+        ok: false,
+        error: 'Expected a URL like https://github.com/{owner}/{repo}',
+      })
+    })
+  })
+
   describe('rejects extra path segments', () => {
     it.each(['https://github.com/owner/repo/tree/main', 'https://github.com/owner/repo/extra'])(
       '%s',
@@ -61,6 +76,27 @@ describe('parseGitHubUrl', () => {
       expect(result.error).toEqual(expect.any(String))
       expect(result.error.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('isCommitSha (#27)', () => {
+  it.each(['a'.repeat(40), '0123456789abcdef0123456789abcdef01234567', 'f'.repeat(64)])(
+    'accepts %s',
+    (sha) => {
+      expect(isCommitSha(sha)).toBe(true)
+    },
+  )
+
+  it.each([
+    ['empty', ''],
+    ['HEAD', 'HEAD'],
+    ['39 characters', 'a'.repeat(39)],
+    ['41 characters', 'a'.repeat(41)],
+    ['upper case', 'A'.repeat(40)],
+    ['not hex', 'g'.repeat(40)],
+    ['a path', `${'a'.repeat(40)}/x`],
+  ])('rejects %s', (_label, sha) => {
+    expect(isCommitSha(sha)).toBe(false)
   })
 })
 

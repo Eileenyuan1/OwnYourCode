@@ -21,6 +21,7 @@ export type KnowledgeMapDeps = {
   fetchFileContents: (
     owner: string,
     name: string,
+    commitSha: string,
     paths: readonly string[],
   ) => Promise<FetchFileContentsResult>
   generate: (repo: RepoSnapshot) => Promise<GenerateKnowledgeMapResult>
@@ -53,6 +54,7 @@ export async function createKnowledgeMap(
   repoId: string,
   deps: KnowledgeMapDeps,
 ): Promise<CreateKnowledgeMapResult> {
+  throw new Error('not implemented')
   const repo = await deps.repos.getByIdForUser(userId, repoId)
   if (!repo) return NOT_FOUND
 

@@ -14,6 +14,7 @@ const savedRepoSelect = {
   id: true,
   owner: true,
   name: true,
+  commitSha: true,
   files: { orderBy: { position: 'asc' }, select: { path: true, size: true } },
 } satisfies Prisma.RepoSelect
 
@@ -29,7 +30,14 @@ export function createRepoStore(db: PrismaClient): DbRepoStore {
     })
   }
 
-  async function create(userId: string, owner: string, name: string, files: RepoFile[]) {
+  async function create(
+    userId: string,
+    owner: string,
+    name: string,
+    commitSha: string,
+    files: RepoFile[],
+  ) {
+    throw new Error('not implemented')
     try {
       // One nested write, so the repo and its files are saved together or not at all.
       return await db.repo.create({
@@ -58,7 +66,16 @@ export function createRepoStore(db: PrismaClient): DbRepoStore {
     return db.repo.findFirst({ where: { id: repoId, userId }, select: savedRepoSelect })
   }
 
-  return { findForUser, create, getByIdForUser }
+  async function refresh(
+    userId: string,
+    repoId: string,
+    commitSha: string,
+    files: RepoFile[],
+  ): Promise<SavedRepo> {
+    throw new Error('not implemented')
+  }
+
+  return { findForUser, create, refresh, getByIdForUser }
 }
 
 /**
@@ -71,6 +88,7 @@ export function lazyRepoStore(getClient: () => PrismaClient): DbRepoStore {
   return {
     findForUser: (...args) => get().findForUser(...args),
     create: (...args) => get().create(...args),
+    refresh: (...args) => get().refresh(...args),
     getByIdForUser: (...args) => get().getByIdForUser(...args),
   }
 }

@@ -11,12 +11,35 @@ export type ImportRepoDeps = {
 }
 
 /** A repo saved for one user. `owner` and `name` are lowercased. */
-export type SavedRepo = { id: string; owner: string; name: string; files: RepoFile[] }
+export type SavedRepo = {
+  id: string
+  owner: string
+  name: string
+  /** The commit the files were read at (#27); empty for repos imported before #27. */
+  commitSha: string
+  files: RepoFile[]
+}
 
 /** Persistence for imported repos. Callers pass `owner` and `name` already lowercased. */
 export type RepoStore = {
   findForUser: (userId: string, owner: string, name: string) => Promise<SavedRepo | null>
-  create: (userId: string, owner: string, name: string, files: RepoFile[]) => Promise<SavedRepo>
+  create: (
+    userId: string,
+    owner: string,
+    name: string,
+    commitSha: string,
+    files: RepoFile[],
+  ) => Promise<SavedRepo>
+  /**
+   * Pins a repo saved before #27 (empty SHA) to `commitSha` with a new file list.
+   * A repo that already has a SHA is returned unchanged.
+   */
+  refresh: (
+    userId: string,
+    repoId: string,
+    commitSha: string,
+    files: RepoFile[],
+  ) => Promise<SavedRepo>
 }
 
 export type ImportRepoForUserDeps = ImportRepoDeps & { repos: RepoStore }
@@ -30,6 +53,7 @@ export async function importRepoForUser(
   url: string,
   deps: ImportRepoForUserDeps,
 ): Promise<ImportRepoForUserResult> {
+  throw new Error('not implemented')
   const parsed = parseGitHubUrl(url)
   if (!parsed.ok) return { ok: false, error: parsed.error }
 

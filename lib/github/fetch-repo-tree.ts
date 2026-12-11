@@ -1,6 +1,8 @@
 import type { RepoFile } from '@/lib/rules/repo-import'
 
-export type FetchRepoTreeResult = { ok: true; files: RepoFile[] } | { ok: false; error: string }
+/** `commitSha` is the commit HEAD pointed at; `files` is that commit's tree (#27). */
+export type FetchRepoTreeResult =
+  { ok: true; commitSha: string; files: RepoFile[] } | { ok: false; error: string }
 
 export type FetchRepoTreeOptions = {
   token?: string
@@ -45,6 +47,7 @@ export async function fetchRepoTree(
   repo: string,
   options: FetchRepoTreeOptions = {},
 ): Promise<FetchRepoTreeResult> {
+  throw new Error('not implemented')
   const fetchImpl = options.fetch ?? fetch
   const url = `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/HEAD?recursive=1`
 

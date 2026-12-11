@@ -29,6 +29,11 @@ export function parseGitHubUrl(url: string): ParseGitHubUrlResult {
   return { ok: true, owner, repo }
 }
 
+/** True for a full commit SHA as GitHub returns it: 40 (SHA-1) or 64 (SHA-256) lowercase hex. */
+export function isCommitSha(value: string): boolean {
+  throw new Error('not implemented')
+}
+
 const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next'])
 
 const LOCK_FILES = new Set([
