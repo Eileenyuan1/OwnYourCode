@@ -9,7 +9,7 @@ datasource db {
 
 /// A public GitHub repo imported by one user (#10).
 model Repo {
-  id        String           @id @default(cuid())
+  id        String            @id @default(cuid())
   /// GitHub account id from #9.
   userId    String
   /// Lowercased, since GitHub names are case insensitive.
@@ -19,9 +19,10 @@ model Repo {
   /// The commit the files were read at (#27), so later downloads see the same snapshot.
   /// Empty only for repos imported before #27; re-importing fills it.
   commitSha String
-  createdAt DateTime         @default(now())
+  createdAt DateTime          @default(now())
   files     RepoFile[]
   topics    KnowledgeTopic[]
+  peerMocks PeerMockSession[]
 
   @@unique([userId, owner, name])
 }
@@ -44,18 +45,19 @@ model RepoFile {
 
 /// One topic of a repo's knowledge map (F3). The map is generated once per repo and reused.
 model KnowledgeTopic {
-  id           String        @id @default(cuid())
-  repoId       String
-  repo         Repo          @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  id                String             @id @default(cuid())
+  repoId            String
+  repo              Repo               @relation(fields: [repoId], references: [id], onDelete: Cascade)
   /// Order the model listed the topics in.
-  position     Int
-  title        String
-  summary      String
+  position          Int
+  title             String
+  summary           String
   /// `path` or `path:start-end`, already checked against the repo's files.
-  citations    String[]
-  lesson       Lesson?
-  quizAttempts QuizAttempt[]
-  mastery      Mastery[]
+  citations         String[]
+  lesson            Lesson?
+  quizAttempts      QuizAttempt[]
+  mastery           Mastery[]
+  peerMockQuestions PeerMockQuestion[]
 
   @@unique([repoId, position])
 }
@@ -111,4 +113,64 @@ model Mastery {
   attempts Int
 
   @@unique([userId, topicId])
+}
+
+enum PeerMockStatus {
+  not_started
+  in_progress
+  completed
+}
+
+enum PeerRating {
+  correct
+  partial
+  incorrect
+}
+
+/// A Peer Mock session (F7) on one repo, owned by the candidate.
+model PeerMockSession {
+  id              String             @id @default(cuid())
+  repoId          String
+  repo            Repo               @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  /// GitHub account id of the repo owner.
+  candidateId     String
+  /// GitHub account id of the classmate who joined, null until someone joins or after a revoke.
+  interviewerId   String?
+  status          PeerMockStatus     @default(not_started)
+  /// SHA-256 hex of the invite token. The raw token is shown once and never stored (A02).
+  inviteTokenHash String?            @unique
+  inviteExpiresAt DateTime?
+  /// Bumped on every write, so two requests cannot overwrite each other.
+  version         Int                @default(0)
+  createdAt       DateTime           @default(now())
+  questions       PeerMockQuestion[]
+
+  @@index([candidateId, repoId])
+}
+
+/// One AI prepared question with its reference answer.
+model PeerMockQuestion {
+  id              String          @id
+  sessionId       String
+  session         PeerMockSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  position        Int
+  topicId         String
+  topic           KnowledgeTopic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  prompt          String
+  referenceAnswer String
+  /// `path` or `path:start-end`, already checked against the repo's files.
+  citations       String[]
+  rating          PeerMockRating?
+
+  @@unique([sessionId, position])
+}
+
+/// The interviewer's rating of one answer. Replaced until the session is completed.
+model PeerMockRating {
+  id         String           @id @default(cuid())
+  questionId String           @unique
+  question   PeerMockQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  rating     PeerRating
+  /// At most 500 characters (lib/rules/peer-mock-content.ts).
+  note       String?
 }
