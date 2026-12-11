@@ -15,10 +15,6 @@ export type LessonStore = {
   findLesson: (topicId: string) => Promise<Lesson | null>
   /** Saves the lesson; if another request saved one first, returns that one. */
   saveLesson: (topicId: string, lesson: Lesson) => Promise<Lesson>
-  /** True only for the user's first quiz attempt on this topic. */
-  claimFirstAttempt: (userId: string, topicId: string) => Promise<boolean>
-  /** Undoes a claim whose mastery update failed, so the attempt is not lost. */
-  releaseAttempt: (userId: string, topicId: string) => Promise<void>
 }
 
 export type MasteryUpdate = { topicId: string; outcome: MasteryOutcome }

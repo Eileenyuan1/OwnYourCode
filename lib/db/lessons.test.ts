@@ -89,38 +89,10 @@ describe('createLessonStore', () => {
     expect(second).toEqual(lesson)
   })
 
-  it('claims the first quiz attempt once per user and topic', async () => {
-    const topic = (await store.findTopic(repoId, 0))!
-
-    expect(await store.claimFirstAttempt('user-1', topic.id)).toBe(true)
-    expect(await store.claimFirstAttempt('user-1', topic.id)).toBe(false)
-    expect(await store.claimFirstAttempt('user-2', topic.id)).toBe(true)
-  })
-
-  it('releases a claimed attempt so the next submit counts again', async () => {
-    const topic = (await store.findTopic(repoId, 0))!
-    await store.claimFirstAttempt('user-1', topic.id)
-
-    await store.releaseAttempt('user-1', topic.id)
-
-    expect(await store.claimFirstAttempt('user-1', topic.id)).toBe(true)
-  })
-
-  it('lets only one of two simultaneous first attempts through', async () => {
-    const topic = (await store.findTopic(repoId, 0))!
-
-    const claims = await Promise.all([
-      store.claimFirstAttempt('user-1', topic.id),
-      store.claimFirstAttempt('user-1', topic.id),
-    ])
-
-    expect(claims.sort()).toEqual([false, true])
-  })
-
   it('deletes lessons with their repo', async () => {
     const topic = (await store.findTopic(repoId, 0))!
     await store.saveLesson(topic.id, lesson)
-    await store.claimFirstAttempt('user-1', topic.id)
+    await db.quizAttempt.create({ data: { userId: 'user-1', topicId: topic.id } })
 
     await db.repo.delete({ where: { id: repoId } })
 
