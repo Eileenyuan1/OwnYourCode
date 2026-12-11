@@ -1,5 +1,4 @@
-import { githubUrl } from '@/app/repos/[id]/knowledge-map-view'
-import { formatCitation } from '@/lib/rules/citations'
+import { CitationLinks } from '@/app/citation-links'
 import type { PeerMockView } from '@/lib/services/peer-mock'
 import { CandidateControls } from './candidate-controls'
 import { CompleteForm } from './complete-form'
@@ -61,20 +60,11 @@ export function PeerMockSessionView({ view }: { view: PeerMockView }) {
                   <span className="font-medium">Reference answer: </span>
                   {question.answer.referenceAnswer}
                 </p>
-                <ul className="flex flex-wrap gap-2">
-                  {question.answer.citations.map((citation) => (
-                    <li key={formatCitation(citation)}>
-                      <a
-                        href={githubUrl(view.repo.owner, view.repo.name, citation)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded border border-zinc-300 px-2 py-0.5 font-mono text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-                      >
-                        {formatCitation(citation)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+                <CitationLinks
+                  owner={view.repo.owner}
+                  name={view.repo.name}
+                  citations={question.answer.citations}
+                />
               </div>
             )}
             {canRate ? (

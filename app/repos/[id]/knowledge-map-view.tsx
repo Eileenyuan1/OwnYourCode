@@ -1,6 +1,6 @@
 import Link from 'next/link'
+import { CitationLinks } from '@/app/citation-links'
 import type { KnowledgeTopic } from '@/lib/rules/knowledge-map'
-import { CitationLinks } from './citation-links'
 
 /** The saved topics. Titles and summaries are model output, so they render as plain text. */
 export function KnowledgeMapView({
@@ -28,9 +28,7 @@ export function KnowledgeMapView({
             </Link>
           </div>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{topic.summary}</p>
-          <div className="mt-3">
-            <CitationLinks owner={owner} name={name} citations={topic.citations} />
-          </div>
+          <CitationLinks owner={owner} name={name} citations={topic.citations} className="mt-3" />
         </li>
       ))}
     </ol>
