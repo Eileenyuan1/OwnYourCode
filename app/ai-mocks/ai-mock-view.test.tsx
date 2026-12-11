@@ -1,0 +1,162 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AiMockReport, AiMockView } from '@/lib/services/ai-mock'
+import { AiMockReportView, AiMockSessionView } from './ai-mock-view'
+
+vi.mock('./actions', () => ({
+  createAiMockAction: vi.fn(),
+  submitAnswerAction: vi.fn(async () => ({ status: 'idle' })),
+}))
+
+afterEach(cleanup)
+
+function view(overrides: Partial<AiMockView> = {}): AiMockView {
+  return {
+    id: 'session1',
+    repo: { owner: 'own', name: 'app' },
+    status: 'in_progress',
+    total: 5,
+    asked: [
+      {
+        id: 'q1',
+        number: 1,
+        topicTitle: 'Auth',
+        prompt: 'Why JWT?',
+        answer: 'Stateless.',
+        followUp: null,
+      },
+      {
+        id: 'q2',
+        number: 2,
+        topicTitle: 'Database',
+        prompt: 'Why Prisma?',
+        answer: null,
+        followUp: null,
+      },
+    ],
+    turn: { questionId: 'q2', stage: 'answer', prompt: 'Why Prisma?' },
+    ...overrides,
+  }
+}
+
+const citation = { path: 'src/auth.ts', startLine: 20, endLine: 35 }
+
+function report(): AiMockReport {
+  return {
+    id: 'session1',
+    repo: { owner: 'own', name: 'app' },
+    questions: [
+      {
+        number: 1,
+        topicTitle: 'Auth',
+        prompt: 'Why JWT?',
+        answer: 'We use sessions.',
+        verdict: 'contradicts',
+        feedback: 'The code signs a <b>JWT</b>.',
+        citation,
+        followUp: null,
+      },
+      {
+        number: 2,
+        topicTitle: 'Database',
+        prompt: 'Why Prisma?',
+        answer: 'It is nice.',
+        verdict: 'unclear',
+        feedback: 'Vague.',
+        citation: { path: 'src/db.ts' },
+        followUp: {
+          prompt: 'Which file defines the client?',
+          answer: 'lib/db.ts',
+          verdict: 'consistent',
+          feedback: 'Right.',
+          citation: { path: 'src/db.ts', startLine: 3, endLine: 3 },
+        },
+      },
+    ],
+    contradictions: [
+      { number: 1, prompt: 'Why JWT?', feedback: 'The code signs a <b>JWT</b>.', citation },
+    ],
+    weakTopics: [{ title: 'Auth', score: 0 }],
+  }
+}
+
+describe('AiMockSessionView', () => {
+  it('shows the current question with an answer box and the earlier answers', () => {
+    render(<AiMockSessionView view={view()} />)
+
+    expect(screen.getByText('Question 2 of 5')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Why Prisma?' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toBeTruthy()
+    expect(screen.getByText('Stateless.')).toBeTruthy()
+  })
+
+  it('shows the follow-up question when the last answer was unclear', () => {
+    render(
+      <AiMockSessionView
+        view={view({
+          asked: [
+            {
+              id: 'q1',
+              number: 1,
+              topicTitle: 'Auth',
+              prompt: 'Why JWT?',
+              answer: 'Something.',
+              followUp: { prompt: 'Where is it signed?', answer: null },
+            },
+          ],
+          turn: { questionId: 'q1', stage: 'follow_up', prompt: 'Where is it signed?' },
+        })}
+      />,
+    )
+
+    expect(screen.getByText('Follow-up on question 1 of 5')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Where is it signed?' })).toBeTruthy()
+  })
+})
+
+describe('AiMockReportView', () => {
+  it('shows each question with its verdict and a link to the cited lines', () => {
+    render(<AiMockReportView report={report()} />)
+
+    const items = screen.getAllByRole('listitem', { name: /^Question/ })
+    expect(items).toHaveLength(2)
+    expect(within(items[0]).getByText('Contradicts code')).toBeTruthy()
+    expect(within(items[1]).getByText('Unclear')).toBeTruthy()
+    expect(within(items[1]).getByText('Consistent')).toBeTruthy()
+    expect(
+      within(items[0]).getByRole('link', { name: 'src/auth.ts:20-35' }).getAttribute('href'),
+    ).toBe('https://github.com/own/app/blob/HEAD/src/auth.ts#L20-L35')
+  })
+
+  it('lists contradictions with their file links', () => {
+    render(<AiMockReportView report={report()} />)
+
+    const section = screen.getByRole('region', { name: 'Contradictions' })
+    expect(within(section).getByText(/Why JWT\?/)).toBeTruthy()
+    expect(
+      within(section).getByRole('link', { name: 'src/auth.ts:20-35' }).getAttribute('href'),
+    ).toBe('https://github.com/own/app/blob/HEAD/src/auth.ts#L20-L35')
+  })
+
+  it('lists weak topics with their scores', () => {
+    render(<AiMockReportView report={report()} />)
+
+    const section = screen.getByRole('region', { name: 'Weak topics' })
+    expect(within(section).getByText('Auth')).toBeTruthy()
+    expect(within(section).getByText('0 / 100')).toBeTruthy()
+  })
+
+  it('renders model text as plain text, never as HTML', () => {
+    const { container } = render(<AiMockReportView report={report()} />)
+
+    expect(screen.getAllByText('The code signs a <b>JWT</b>.').length).toBeGreaterThan(0)
+    expect(container.querySelector('b')).toBeNull()
+  })
+
+  it('says so when there are no contradictions or weak topics', () => {
+    render(<AiMockReportView report={{ ...report(), contradictions: [], weakTopics: [] }} />)
+
+    expect(screen.getByText('No answer contradicted the code.')).toBeTruthy()
+    expect(screen.getByText('No weak topics right now.')).toBeTruthy()
+  })
+})
