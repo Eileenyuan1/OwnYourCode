@@ -1,9 +1,9 @@
 import 'server-only'
 import type { AiMockVerdict, Prisma, PrismaClient } from '@/lib/generated/prisma/client'
-import { formatCitation, parseCitation, type Citation } from '@/lib/rules/citations'
+import { formatCitation, parseCitation } from '@/lib/rules/citations'
 import { applyOutcome, INITIAL_MASTERY } from '@/lib/rules/mastery'
 import type { AiMockStore, AnswerRecord, StoredAiMock } from '@/lib/services/ai-mock'
-import { createKnowledgeMapStore } from './knowledge-maps'
+import { createKnowledgeMapStore, findSavedTopics, toSavedCitations } from './knowledge-maps'
 
 // Callers decide access with lib/rules/ai-mock.ts on what this store loads, then write
 // through recordAnswer, which only succeeds if nobody else wrote in between.
@@ -17,11 +17,6 @@ const aiMockInclude = {
 } satisfies Prisma.AiMockSessionInclude
 
 type AiMockRow = Prisma.AiMockSessionGetPayload<{ include: typeof aiMockInclude }>
-
-function toCitations(texts: string[]): Citation[] {
-  // Saved citations were checked before saving, so they always parse.
-  return texts.map((text) => parseCitation(text)).filter((c): c is Citation => !!c)
-}
 
 function toAnswer(
   text: string | null,
@@ -47,7 +42,7 @@ function toStored(row: AiMockRow): StoredAiMock {
       topicTitle: q.topic.title,
       topicSummary: q.topic.summary,
       prompt: q.prompt,
-      citations: toCitations(q.citations),
+      citations: toSavedCitations(q.citations),
       answer: toAnswer(q.answer, q.verdict, q.feedback, q.verdictCitation),
       followUp:
         q.followUpPrompt === null
@@ -67,16 +62,6 @@ function toStored(row: AiMockRow): StoredAiMock {
 
 export function createAiMockStore(db: PrismaClient): AiMockStore {
   const maps = createKnowledgeMapStore(db)
-
-  async function findTopics(repoId: string) {
-    const rows = await db.knowledgeTopic.findMany({
-      where: { repoId },
-      orderBy: { position: 'asc' },
-      select: { id: true, title: true, summary: true, citations: true },
-    })
-    if (rows.length === 0) return null
-    return rows.map((row) => ({ ...row, citations: toCitations(row.citations) }))
-  }
 
   async function create(...[repoId, candidateId, questions]: Parameters<AiMockStore['create']>) {
     if (questions.length === 0) throw new Error('An AI mock needs at least one question.')
@@ -184,7 +169,7 @@ export function createAiMockStore(db: PrismaClient): AiMockStore {
   }
 
   return {
-    findTopics,
+    findTopics: (repoId: string) => findSavedTopics(db, repoId),
     getFileContents: maps.getFileContents,
     create,
     findById,

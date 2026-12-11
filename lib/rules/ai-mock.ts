@@ -48,7 +48,12 @@ export function createAiMockSession(
     session: {
       candidateId: userId,
       status: 'not_started',
-      questions: questions.map(({ id, topicId }) => ({ id, topicId, verdict: null, followUp: null })),
+      questions: questions.map(({ id, topicId }) => ({
+        id,
+        topicId,
+        verdict: null,
+        followUp: null,
+      })),
     },
   }
 }
