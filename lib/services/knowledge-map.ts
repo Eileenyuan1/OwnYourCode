@@ -21,6 +21,7 @@ export type KnowledgeMapDeps = {
   fetchFileContents: (
     owner: string,
     name: string,
+    commitSha: string,
     paths: readonly string[],
   ) => Promise<FetchFileContentsResult>
   generate: (repo: RepoSnapshot) => Promise<GenerateKnowledgeMapResult>
@@ -35,6 +36,11 @@ export type KnowledgeMapView =
 export type CreateKnowledgeMapResult = { ok: true; topics: KnowledgeTopic[] } | KnowledgeMapFailure
 
 const NOT_FOUND: KnowledgeMapFailure = { ok: false, error: 'Repo not found.', notFound: true }
+
+const NOT_PINNED: KnowledgeMapFailure = {
+  ok: false,
+  error: 'This repo was imported before imports were pinned to a commit. Please import it again.',
+}
 
 /** The repo and its saved map, if the repo belongs to this user (A01). Never calls Claude. */
 export async function getKnowledgeMap(
@@ -61,8 +67,10 @@ export async function createKnowledgeMap(
 
   let contents = await deps.maps.getFileContents(repo.id)
   if (contents.size === 0) {
+    // #27: download only the commit the import read; never fall back to HEAD.
+    if (!repo.commitSha) return NOT_PINNED
     const paths = repo.files.map((file) => file.path)
-    const download = await deps.fetchFileContents(repo.owner, repo.name, paths)
+    const download = await deps.fetchFileContents(repo.owner, repo.name, repo.commitSha, paths)
     if (!download.ok) return download
     contents = download.repo
     await deps.maps.saveFileContents(repo.id, contents)

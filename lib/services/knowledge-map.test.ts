@@ -9,10 +9,13 @@ import {
   type KnowledgeMapStore,
 } from './knowledge-map'
 
+const SHA = '0123456789abcdef0123456789abcdef01234567'
+
 const repo: SavedRepo = {
   id: 'repo-1',
   owner: 'own',
   name: 'app',
+  commitSha: SHA,
   files: [
     { path: 'src/auth.ts', size: 10 },
     { path: 'README.md', size: 5 },
@@ -90,7 +93,10 @@ describe('createKnowledgeMap', () => {
     const d = deps()
 
     expect(await createKnowledgeMap('user-1', 'repo-1', d)).toEqual({ ok: true, topics })
-    expect(d.fetchFileContents).toHaveBeenCalledWith('own', 'app', ['src/auth.ts', 'README.md'])
+    expect(d.fetchFileContents).toHaveBeenCalledWith('own', 'app', SHA, [
+      'src/auth.ts',
+      'README.md',
+    ])
     expect(d.maps.saveFileContents).toHaveBeenCalledWith('repo-1', contents)
     expect(d.generate).toHaveBeenCalledWith(contents)
     expect(d.maps.saveTopics).toHaveBeenCalledWith('repo-1', topics)
@@ -149,6 +155,30 @@ describe('createKnowledgeMap', () => {
     })
     expect(d.maps.saveFileContents).toHaveBeenCalled()
     expect(d.maps.saveTopics).not.toHaveBeenCalled()
+  })
+
+  describe('a repo saved before #27, with no commit SHA', () => {
+    const legacy: SavedRepo = { ...repo, commitSha: '' }
+    const legacyRepos = { getByIdForUser: vi.fn(async () => legacy) }
+
+    it('asks the user to import again and never downloads from HEAD', async () => {
+      const d = deps({ repos: legacyRepos })
+
+      expect(await createKnowledgeMap('user-1', 'repo-1', d)).toEqual({
+        ok: false,
+        error: expect.stringMatching(/import .* again/i),
+      })
+      expect(d.fetchFileContents).not.toHaveBeenCalled()
+      expect(d.generate).not.toHaveBeenCalled()
+      expect(d.maps.saveFileContents).not.toHaveBeenCalled()
+    })
+
+    it('still builds the map from file text it already saved', async () => {
+      const d = deps({ repos: legacyRepos, maps: memoryStore({ contents }) })
+
+      expect(await createKnowledgeMap('user-1', 'repo-1', d)).toEqual({ ok: true, topics })
+      expect(d.fetchFileContents).not.toHaveBeenCalled()
+    })
   })
 
   it('returns the map another request saved first', async () => {

@@ -25,8 +25,15 @@ export function parseGitHubUrl(url: string): ParseGitHubUrlResult {
   const owner = segments[0]
   const repo = segments[1].replace(/\.git$/, '')
   if (!owner || !repo) return INVALID
+  // #27: "." and ".." survive URL encoding and would change the GitHub API path.
+  if ([owner, repo].some((name) => name === '.' || name === '..')) return INVALID
 
   return { ok: true, owner, repo }
+}
+
+/** True for a full commit SHA as GitHub returns it: 40 (SHA-1) or 64 (SHA-256) lowercase hex. */
+export function isCommitSha(value: string): boolean {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)
 }
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next'])
