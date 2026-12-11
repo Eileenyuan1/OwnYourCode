@@ -15,17 +15,17 @@ export type LessonStore = {
   findLesson: (topicId: string) => Promise<Lesson | null>
   /** Saves the lesson; if another request saved one first, returns that one. */
   saveLesson: (topicId: string, lesson: Lesson) => Promise<Lesson>
-  /** True only for the user's first quiz attempt on this topic. */
-  claimFirstAttempt: (userId: string, topicId: string) => Promise<boolean>
-  /** Undoes a claim whose mastery update failed, so the attempt is not lost. */
-  releaseAttempt: (userId: string, topicId: string) => Promise<void>
 }
 
 export type MasteryUpdate = { topicId: string; outcome: MasteryOutcome }
 
-/** Implemented by the mastery store in #12: applies §5.2 updates to the user's scores. */
+/** Applies §5.2 updates to the user's scores (lib/db/mastery.ts). */
 export type MasteryStore = {
-  record: (userId: string, updates: MasteryUpdate[]) => Promise<void>
+  /**
+   * Saves the first attempt and the new scores in one transaction. Topics the user already
+   * attempted keep their score. True when at least one topic was attempted for the first time.
+   */
+  record: (userId: string, updates: MasteryUpdate[]) => Promise<boolean>
 }
 
 export type LearnDeps = {
@@ -155,16 +155,7 @@ export async function submitQuiz(
   if (!grade.ok) return grade
 
   const updates = grade.outcomes.map((outcome) => ({ topicId: found.topic.id, outcome }))
-  // Before #12 wires a mastery store, nothing is recorded and the first attempt stays unused.
-  const recorded = !!deps.mastery && (await deps.lessons.claimFirstAttempt(userId, found.topic.id))
-  if (recorded) {
-    try {
-      // TODO(#12): save the attempt and the mastery update in one transaction.
-      await deps.mastery!.record(userId, updates)
-    } catch (error) {
-      await deps.lessons.releaseAttempt(userId, found.topic.id)
-      throw error
-    }
-  }
+  // The store saves the first attempt and the scores in one transaction; a retake returns false.
+  const recorded = deps.mastery ? await deps.mastery.record(userId, updates) : false
   return { ok: true, results: grade.results, updates, recorded }
 }
