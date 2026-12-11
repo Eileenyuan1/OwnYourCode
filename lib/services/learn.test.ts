@@ -13,7 +13,13 @@ import {
   type SavedTopic,
 } from './learn'
 
-const repo: SavedRepo = { id: 'repo-1', owner: 'own', name: 'app', files: [] }
+const repo: SavedRepo = {
+  id: 'repo-1',
+  owner: 'own',
+  name: 'app',
+  commitSha: 'a'.repeat(40),
+  files: [],
+}
 
 const topic: SavedTopic = {
   id: 'topic-1',

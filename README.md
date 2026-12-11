@@ -4,6 +4,8 @@ OwnYourCode helps students learn and explain their own GitHub projects through A
 
 **Team:** [Eileenyuan1](https://github.com/Eileenyuan1) · [RipZou](https://github.com/RipZou)
 
+**Live:** https://own-your-code.vercel.app
+
 ## Local setup
 
 ```bash
@@ -79,3 +81,4 @@ Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callba
 - [Sprint 2](docs/sprints/sprint-2.md)
 - [Sprint 3](docs/sprints/sprint-3.md)
 - [Sprint roadmap](docs/sprints/roadmap.md)
+- [Reflection: Peixin](docs/reflections/peixin.md)
