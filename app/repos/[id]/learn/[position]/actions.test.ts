@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { refresh } from 'next/cache'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getDb } from '@/lib/db/client'
+import { createMasteryStore } from '@/lib/db/mastery'
 import { createRateLimitStore } from '@/lib/db/rate-limits'
 import { RATE_LIMITS } from '@/lib/rules/rate-limit'
 import { askFollowUp, createLesson, submitQuiz } from '@/lib/services/learn'
@@ -15,6 +16,7 @@ vi.mock('@/lib/db/client', () => ({ getDb: vi.fn(() => ({})) }))
 vi.mock('@/lib/db/repos', () => ({ createRepoStore: vi.fn() }))
 vi.mock('@/lib/db/knowledge-maps', () => ({ createKnowledgeMapStore: vi.fn(() => ({})) }))
 vi.mock('@/lib/db/lessons', () => ({ createLessonStore: vi.fn() }))
+vi.mock('@/lib/db/mastery', () => ({ createMasteryStore: vi.fn() }))
 vi.mock('@/lib/db/rate-limits', () => ({ createRateLimitStore: vi.fn() }))
 vi.mock('@/lib/services/learn', () => ({
   createLesson: vi.fn(),
@@ -205,6 +207,23 @@ describe('submitQuizAction', () => {
     })
     expect(submitQuiz).toHaveBeenCalledWith('12345', 'repo1', 1, [0], expect.anything())
     expect(rateLimits.acquire).not.toHaveBeenCalled()
+  })
+
+  it('passes the mastery store so quiz results update the score (#12)', async () => {
+    const mastery = { record: vi.fn(), weakTopics: vi.fn() }
+    vi.mocked(createMasteryStore).mockReturnValue(mastery)
+    vi.mocked(submitQuiz).mockResolvedValue({ ok: true, results: [], recorded: true, updates: [] })
+
+    await submitQuizAction('repo1', 0, [0])
+
+    expect(createMasteryStore).toHaveBeenCalledWith(vi.mocked(getDb).mock.results[0].value)
+    expect(submitQuiz).toHaveBeenCalledWith(
+      '12345',
+      'repo1',
+      0,
+      [0],
+      expect.objectContaining({ mastery }),
+    )
   })
 
   it('passes a grading error through', async () => {

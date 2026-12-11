@@ -52,6 +52,7 @@ model KnowledgeTopic {
   citations    String[]
   lesson       Lesson?
   quizAttempts QuizAttempt[]
+  mastery      Mastery[]
 
   @@unique([repoId, position])
 }
@@ -92,6 +93,19 @@ model QuizAttempt {
   topicId   String
   topic     KnowledgeTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
   createdAt DateTime       @default(now())
+
+  @@unique([userId, topicId])
+}
+
+/// A user's §5.2 mastery score on one topic (#12). No row means score 0 and no attempts yet.
+model Mastery {
+  id       String         @id @default(cuid())
+  /// GitHub account id from #9.
+  userId   String
+  topicId  String
+  topic    KnowledgeTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  score    Int
+  attempts Int
 
   @@unique([userId, topicId])
 }

@@ -23,9 +23,13 @@ export type LessonStore = {
 
 export type MasteryUpdate = { topicId: string; outcome: MasteryOutcome }
 
-/** Implemented by the mastery store in #12: applies §5.2 updates to the user's scores. */
+/** Applies §5.2 updates to the user's scores (lib/db/mastery.ts). */
 export type MasteryStore = {
-  record: (userId: string, updates: MasteryUpdate[]) => Promise<void>
+  /**
+   * Saves the first attempt and the new scores in one transaction. Topics the user already
+   * attempted keep their score. True when at least one topic was attempted for the first time.
+   */
+  record: (userId: string, updates: MasteryUpdate[]) => Promise<boolean>
 }
 
 export type LearnDeps = {
