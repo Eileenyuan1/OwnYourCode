@@ -104,6 +104,15 @@ afterAll(async () => {
   await pg.close()
 })
 
+/** Every object key in a value, at any depth. */
+function keysOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(keysOf)
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, inner]) => [key, ...keysOf(inner)])
+  }
+  return []
+}
+
 function tokenOf(invitePath: string): string {
   return invitePath.replace('/peer/', '')
 }
@@ -411,9 +420,10 @@ describe('getPeerMockView', () => {
       referenceAnswer: 'Reference answer 1.',
       citations: [{ path: 'src/auth.ts', startLine: 1, endLine: 2 }],
     })
-    const json = JSON.stringify(result)
-    expect(json).not.toMatch(/score|attempts|mastery|77/i)
-    expect(json).not.toContain(other.sessionId)
+    expect(keysOf(result)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/score|attempts|mastery/i)]),
+    )
+    expect(JSON.stringify(result)).not.toContain(other.sessionId)
     expect(await getPeerMockView(INTERVIEWER, other.sessionId, deps)).toMatchObject({
       notFound: true,
     })

@@ -2,7 +2,8 @@
 export type PeerActionState = { status: 'idle' } | { status: 'error'; error: string }
 
 /** `invitePath` holds the raw invite token, so it is shown once and never saved. */
-export type InviteState = PeerActionState | { status: 'created'; sessionId: string; invitePath: string }
+export type InviteState =
+  PeerActionState | { status: 'created'; sessionId: string; invitePath: string }
 
 export const initialPeerActionState: PeerActionState = { status: 'idle' }
 
