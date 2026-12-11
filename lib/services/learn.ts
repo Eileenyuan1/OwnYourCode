@@ -159,16 +159,7 @@ export async function submitQuiz(
   if (!grade.ok) return grade
 
   const updates = grade.outcomes.map((outcome) => ({ topicId: found.topic.id, outcome }))
-  // Before #12 wires a mastery store, nothing is recorded and the first attempt stays unused.
-  const recorded = !!deps.mastery && (await deps.lessons.claimFirstAttempt(userId, found.topic.id))
-  if (recorded) {
-    try {
-      // TODO(#12): save the attempt and the mastery update in one transaction.
-      await deps.mastery!.record(userId, updates)
-    } catch (error) {
-      await deps.lessons.releaseAttempt(userId, found.topic.id)
-      throw error
-    }
-  }
+  // The store saves the first attempt and the scores in one transaction; a retake returns false.
+  const recorded = deps.mastery ? await deps.mastery.record(userId, updates) : false
   return { ok: true, results: grade.results, updates, recorded }
 }

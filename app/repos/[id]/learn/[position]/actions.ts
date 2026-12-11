@@ -5,6 +5,7 @@ import { getCurrentUser } from '@/lib/auth/current-user'
 import { getDb } from '@/lib/db/client'
 import { createKnowledgeMapStore } from '@/lib/db/knowledge-maps'
 import { createLessonStore } from '@/lib/db/lessons'
+import { createMasteryStore } from '@/lib/db/mastery'
 import { createRateLimitStore } from '@/lib/db/rate-limits'
 import { createRepoStore } from '@/lib/db/repos'
 import { MAX_TOPICS } from '@/lib/rules/knowledge-map'
@@ -45,7 +46,7 @@ function deps(): LearnDeps {
     getFileContents: (repoId) => maps.getFileContents(repoId),
     generateLesson,
     answerFollowUp,
-    // TODO(#12): pass the mastery store here so quiz results update the score.
+    mastery: createMasteryStore(db),
   }
 }
 
