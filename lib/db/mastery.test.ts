@@ -18,7 +18,7 @@ let topics: string[]
 let otherTopic: string
 
 async function seedRepo(name: string, titles: string[]) {
-  const repo = await createRepoStore(db).create('user-1', 'own', name, [
+  const repo = await createRepoStore(db).create('user-1', 'own', name, 'a'.repeat(40), [
     { path: 'src/a.ts', size: 10 },
   ])
   await createKnowledgeMapStore(db).saveTopics(

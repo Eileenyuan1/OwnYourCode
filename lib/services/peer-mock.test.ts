@@ -60,7 +60,7 @@ beforeEach(async () => {
     'TRUNCATE "Mastery", "PeerMockRating", "PeerMockQuestion", "PeerMockSession", "KnowledgeTopic", "RepoFile", "Repo" CASCADE',
   )
   const repos = createRepoStore(db)
-  const repo = await repos.create(CANDIDATE, 'own', 'app', [
+  const repo = await repos.create(CANDIDATE, 'own', 'app', 'a'.repeat(40), [
     { path: 'src/auth.ts', size: 10 },
     { path: 'src/db.ts', size: 10 },
   ])
