@@ -45,6 +45,6 @@ Paste real messages here. Three per person.
 
 ### RipZou
 
-- 
-- 
-- 
+- **10 Dec** Done: C.L.E.A.R. review of the sprint plan (#41), rate limit (#42), and Learn mode (#43). Opened the mastery store (#44). Next: pin imports (#27). Blockers: none.
+- **11 Dec** Done: pin repo imports to one commit SHA (#45); Peer Mock (#46); AI mock (#47), stacked on Peer Mock. Next: teammate review. Blockers: #44 and #46 both add the Mastery table.
+- **11 Dec** Done: #44, #43, and #45 are merged. Eileen requested PGlite tests on #46 and #47. Next: add those tests and drop #46's duplicate Mastery migration. Blockers: none.
