@@ -1,10 +1,10 @@
 import 'server-only'
 import type { Prisma, PrismaClient } from '@/lib/generated/prisma/client'
-import { formatCitation, parseCitation, type Citation } from '@/lib/rules/citations'
+import { formatCitation } from '@/lib/rules/citations'
 import { applyOutcome, INITIAL_MASTERY } from '@/lib/rules/mastery'
 import type { PeerMockAnswerRating, PeerMockSession } from '@/lib/rules/peer-mock'
 import type { PeerMockStore, StoredPeerMock } from '@/lib/services/peer-mock'
-import { createKnowledgeMapStore } from './knowledge-maps'
+import { createKnowledgeMapStore, findSavedTopics, toSavedCitations } from './knowledge-maps'
 
 // Callers decide access with lib/rules/peer-mock.ts on what this store loads, then write
 // through save or complete, which only succeed if nobody else wrote in between.
@@ -18,11 +18,6 @@ const peerMockInclude = {
 } satisfies Prisma.PeerMockSessionInclude
 
 type PeerMockRow = Prisma.PeerMockSessionGetPayload<{ include: typeof peerMockInclude }>
-
-function toCitations(texts: string[]): Citation[] {
-  // Saved citations were checked before saving, so they always parse.
-  return texts.map((text) => parseCitation(text)).filter((c): c is Citation => !!c)
-}
 
 function toStored(row: PeerMockRow): StoredPeerMock {
   const ratings: Record<string, PeerMockAnswerRating> = {}
@@ -52,7 +47,7 @@ function toStored(row: PeerMockRow): StoredPeerMock {
       topicTitle: question.topic.title,
       prompt: question.prompt,
       referenceAnswer: question.referenceAnswer,
-      citations: toCitations(question.citations),
+      citations: toSavedCitations(question.citations),
     })),
   }
 }
@@ -66,16 +61,6 @@ function inviteColumns(session: PeerMockSession) {
 
 export function createPeerMockStore(db: PrismaClient): PeerMockStore {
   const maps = createKnowledgeMapStore(db)
-
-  async function findTopics(repoId: string) {
-    const rows = await db.knowledgeTopic.findMany({
-      where: { repoId },
-      orderBy: { position: 'asc' },
-      select: { id: true, title: true, summary: true, citations: true },
-    })
-    if (rows.length === 0) return null
-    return rows.map((row) => ({ ...row, citations: toCitations(row.citations) }))
-  }
 
   async function create(...[repoId, session, questions]: Parameters<PeerMockStore['create']>) {
     if (questions.length === 0) throw new Error('A peer mock needs at least one question.')
@@ -186,7 +171,7 @@ export function createPeerMockStore(db: PrismaClient): PeerMockStore {
   }
 
   return {
-    findTopics,
+    findTopics: (repoId: string) => findSavedTopics(db, repoId),
     getFileContents: maps.getFileContents,
     create,
     findById,
