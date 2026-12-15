@@ -82,3 +82,4 @@ Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callba
 - [Sprint 3](docs/sprints/sprint-3.md)
 - [Sprint roadmap](docs/sprints/roadmap.md)
 - [Reflection: Peixin](docs/reflections/peixin.md)
+- [Reflection: RipZou](docs/reflections/ripzou.md)
