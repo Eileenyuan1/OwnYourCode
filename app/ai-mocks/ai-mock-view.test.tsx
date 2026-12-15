@@ -54,6 +54,7 @@ function report(): AiMockReport {
         verdict: 'contradicts',
         feedback: 'The code signs a <b>JWT</b>.',
         citation,
+        score: { verdict: 'contradicts', points: -10 },
         followUp: null,
       },
       {
@@ -64,6 +65,7 @@ function report(): AiMockReport {
         verdict: 'unclear',
         feedback: 'Vague.',
         citation: { path: 'src/db.ts' },
+        score: { verdict: 'consistent', points: 10 },
         followUp: {
           prompt: 'Which file defines the client?',
           answer: 'lib/db.ts',
@@ -126,6 +128,14 @@ describe('AiMockReportView', () => {
     expect(
       within(items[0]).getByRole('link', { name: 'src/auth.ts:20-35' }).getAttribute('href'),
     ).toBe('https://github.com/own/app/blob/HEAD/src/auth.ts#L20-L35')
+  })
+
+  it("shows each question's final verdict and its §5.2 points", () => {
+    render(<AiMockReportView report={report()} />)
+
+    const items = screen.getAllByRole('listitem', { name: /^Question/ })
+    expect(within(items[0]).getByText('Score: −10 (Contradicts code)')).toBeTruthy()
+    expect(within(items[1]).getByText('Score: +10 (Consistent)')).toBeTruthy()
   })
 
   it('lists contradictions with their file links', () => {

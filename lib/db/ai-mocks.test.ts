@@ -102,6 +102,22 @@ describe('createAiMockStore recordAnswer (§5.2, §5.3, #14)', () => {
     expect(await mastery()).toBeNull()
   })
 
+  it('saves an answer without a mastery change when the update is null (§5.2)', async () => {
+    expect(
+      await store.recordAnswer(
+        sessionId,
+        0,
+        'in_progress',
+        { ...write('q1'), followUpPrompt: 'Which file?' },
+        CANDIDATE,
+        null,
+      ),
+    ).toBe(true)
+
+    expect(await savedAnswer('q1')).toBe('A session cookie.')
+    expect(await mastery()).toBeNull()
+  })
+
   it('rolls back when the question belongs to another session', async () => {
     await expect(
       store.recordAnswer(sessionId, 0, 'in_progress', write('other-q1'), CANDIDATE, {

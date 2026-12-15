@@ -3,6 +3,7 @@ import {
   applyOutcome,
   INITIAL_MASTERY,
   isWeak,
+  outcomePoints,
   recommendWeakTopics,
   type Mastery,
   type MasteryOutcome,
@@ -15,6 +16,19 @@ describe('INITIAL_MASTERY', () => {
 
   it('is not weak before any attempt', () => {
     expect(isWeak(INITIAL_MASTERY)).toBe(false)
+  })
+})
+
+describe('outcomePoints', () => {
+  it.each<[MasteryOutcome, number]>([
+    ['consistent', 10],
+    ['correct', 10],
+    ['unclear', 3],
+    ['partial', 3],
+    ['contradicts', -10],
+    ['incorrect', -10],
+  ])('gives %s %i points (§5.2)', (outcome, points) => {
+    expect(outcomePoints(outcome)).toBe(points)
   })
 })
 

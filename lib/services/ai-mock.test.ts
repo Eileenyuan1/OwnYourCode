@@ -328,13 +328,14 @@ describe('submitAiMockAnswer', () => {
     })
   })
 
-  it('counts both the unclear answer and the follow-up answer toward mastery', async () => {
+  it('counts only the final verdict: an unclear first answer scores nothing on its own', async () => {
     const sessionId = await created()
 
     await answer(sessionId, 'unclear')
-    await answer(sessionId, 'consistent')
+    expect(await masteryOf(0)).toBeNull()
 
-    expect(await masteryOf(0)).toEqual({ score: 13, attempts: 2 })
+    await answer(sessionId, 'consistent')
+    expect(await masteryOf(0)).toEqual({ score: 10, attempts: 1 })
   })
 
   it('writes the answer and mastery in one transaction: a stale write changes neither', async () => {
@@ -494,6 +495,13 @@ describe('getAiMockReport', () => {
       'consistent',
       'consistent',
     ])
+    expect(report.questions.map((q) => q.score)).toEqual([
+      { verdict: 'contradicts', points: -10 },
+      { verdict: 'consistent', points: 10 },
+      { verdict: 'consistent', points: 10 },
+      { verdict: 'consistent', points: 10 },
+      { verdict: 'consistent', points: 10 },
+    ])
     expect(report.questions[0].citation).toEqual({ path: 'src/db.ts', startLine: 1, endLine: 1 })
     expect(report.questions[2].followUp).toMatchObject({
       prompt: 'Which file sets the cookie?',
@@ -507,10 +515,10 @@ describe('getAiMockReport', () => {
         citation: { path: 'src/db.ts', startLine: 1, endLine: 1 },
       },
     ])
-    // A: -10 then +10 = 10, B: 20, C: 13. All below 40, weakest first.
+    // A: -10 then +10 = 10, B: 20, C: only the follow-up's +10. All below 40, weakest first.
     expect(report.weakTopics).toEqual([
       { title: 'A', score: 10 },
-      { title: 'C', score: 13 },
+      { title: 'C', score: 10 },
       { title: 'B', score: 20 },
     ])
   })

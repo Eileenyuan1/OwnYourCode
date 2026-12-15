@@ -4,6 +4,7 @@ import {
   checkCanAnswer,
   createAiMockSession,
   currentTurn,
+  finalVerdict,
   recordVerdict,
   type AiMockSession,
   type Verdict,
@@ -131,10 +132,25 @@ describe('recordVerdict', () => {
     expect(currentTurn(result.session)).toEqual({ questionId: 'q2', stage: 'answer' })
   })
 
-  it.each<Verdict>(['consistent', 'unclear', 'contradicts'])(
-    'turns a %s verdict into a mastery update for the question topic',
+  it.each<Verdict>(['consistent', 'contradicts'])(
+    'turns a %s first answer into a mastery update for the question topic',
     (verdict) => {
       expect(record(started(), 'q1', verdict).masteryUpdate).toEqual({
+        topicId: 'topic-auth',
+        outcome: verdict,
+      })
+    },
+  )
+
+  it('scores nothing for an unclear first answer, which only opens the follow-up', () => {
+    expect(record(started(), 'q1', 'unclear').masteryUpdate).toBeNull()
+  })
+
+  it.each<Verdict>(['consistent', 'unclear', 'contradicts'])(
+    'scores the question once, with the %s follow-up verdict as its final verdict',
+    (verdict) => {
+      const asked = record(started(), 'q1', 'unclear').session
+      expect(record(asked, 'q1', verdict).masteryUpdate).toEqual({
         topicId: 'topic-auth',
         outcome: verdict,
       })
@@ -172,5 +188,20 @@ describe('canViewReport', () => {
     expect(canViewReport(one, CANDIDATE)).toBe(false)
     expect(canViewReport(done, CANDIDATE)).toBe(true)
     expect(canViewReport(done, STRANGER)).toBe(false)
+  })
+})
+
+describe('finalVerdict', () => {
+  it('is null until the question is resolved', () => {
+    expect(finalVerdict(started().questions[0])).toBeNull()
+    expect(finalVerdict(record(started(), 'q1', 'unclear').session.questions[0])).toBeNull()
+  })
+
+  it('is the first verdict without a follow-up, and the follow-up verdict with one', () => {
+    expect(finalVerdict(record(started(), 'q1', 'contradicts').session.questions[0])).toBe(
+      'contradicts',
+    )
+    const asked = record(started(), 'q1', 'unclear').session
+    expect(finalVerdict(record(asked, 'q1', 'consistent').session.questions[0])).toBe('consistent')
   })
 })
