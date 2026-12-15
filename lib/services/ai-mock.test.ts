@@ -420,6 +420,19 @@ describe('submitAiMockAnswer', () => {
     expect(row.answer).toBeNull()
   })
 
+  it('grades under a turn deadline with no SDK retries (A04)', async () => {
+    const sessionId = await created()
+    agent.mockClear()
+
+    await answer(sessionId, 'consistent')
+
+    expect(agent).toHaveBeenCalledTimes(1)
+    const call = agent.mock.calls[0][0]
+    expect(call.maxRetries).toBe(0)
+    expect(call.signal).toBeInstanceOf(AbortSignal)
+    expect(call.signal?.aborted).toBe(false)
+  })
+
   it('puts the answer in the prompt as data, never in the trusted task', async () => {
     const sessionId = await created()
     const first = (await deps.store.findByIdForCandidate(CANDIDATE, sessionId))!.questions[0].id

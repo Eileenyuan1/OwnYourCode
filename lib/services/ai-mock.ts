@@ -18,7 +18,7 @@ import {
 import { checkAnswerText, MAX_ANSWER_LENGTH } from '@/lib/rules/ai-mock-content'
 import type { Citation } from '@/lib/rules/citations'
 import { outcomePoints, recommendWeakTopics, type Mastery } from '@/lib/rules/mastery'
-import { generateAiMockQuestions, gradeAiMockAnswer } from './ai-mock-agent'
+import { generateAiMockQuestions, gradeAiMockAnswer, TURN_TIMEOUT_MS } from './ai-mock-agent'
 import type { SavedRepo } from './import-repo'
 import type { SavedTopic } from './peer-mock'
 import type { RateLimitedResult } from './rate-limit'
@@ -226,6 +226,8 @@ export async function createAiMock(
   repoId: string,
   deps: AiMockDeps,
 ): Promise<{ ok: true; sessionId: string } | AiMockFailure> {
+  // The deadline covers the whole turn, so the request ends before the platform kills it.
+  const signal = AbortSignal.timeout(TURN_TIMEOUT_MS)
   // A01: the same ownership lookup as the repo page; another user's repo looks missing.
   const repo = await deps.repos.getByIdForUser(userId, repoId)
   if (!repo) return REPO_NOT_FOUND
@@ -241,6 +243,7 @@ export async function createAiMock(
       topics.map(({ title, summary, citations }) => ({ title, summary, citations })),
       contents,
       deps,
+      signal,
     ),
   )
   if (!limited.ok) return { ok: false, error: limited.error, code: 'rate_limited' }
@@ -326,6 +329,8 @@ export async function submitAiMockAnswer(
   answer: string,
   deps: AiMockDeps,
 ): Promise<{ ok: true; completed: boolean } | AiMockFailure> {
+  // The deadline covers the whole turn, so the request ends before the platform kills it.
+  const signal = AbortSignal.timeout(TURN_TIMEOUT_MS)
   const stored = await deps.store.findByIdForCandidate(userId, sessionId)
   if (!stored) return NOT_FOUND
   const session = toSession(stored)
@@ -351,6 +356,7 @@ export async function submitAiMockAnswer(
       },
       contents,
       deps,
+      signal,
     ),
   )
   if (!limited.ok) return { ok: false, error: limited.error, code: 'rate_limited' }

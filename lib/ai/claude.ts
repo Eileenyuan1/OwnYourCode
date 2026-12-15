@@ -17,11 +17,18 @@ const UNTRUSTED_REPO = [
   'Cite files as `path` or `path:start-end`, using only paths the tools returned.',
 ].join(' ')
 
-export class ClaudeRefusalError extends Error {}
-/** Claude stopped before finishing (token limit, iteration limit, paused turn). */
-export class ClaudeIncompleteError extends Error {}
+// Each class sets its name, so logs that record only error.name (A09) can tell them apart.
+export class ClaudeRefusalError extends Error {
+  override name = 'ClaudeRefusalError'
+}
+/** Claude stopped before finishing (token limit, iteration limit, paused turn, deadline). */
+export class ClaudeIncompleteError extends Error {
+  override name = 'ClaudeIncompleteError'
+}
 /** The API failed; the message is safe to show, the SDK error stays out (A05). */
-export class ClaudeUnavailableError extends Error {}
+export class ClaudeUnavailableError extends Error {
+  override name = 'ClaudeUnavailableError'
+}
 
 function unwrap(result: ToolResult): string {
   if (result.ok) return result.output
@@ -73,24 +80,45 @@ export type RepoAgentRequest = {
   /** The user turn. May include user text, never repo file contents. */
   prompt: string
   repo: RepoSnapshot
+  /**
+   * SDK retries per HTTP call, 1 by default. Callers that regenerate an invalid reply pass 0,
+   * so the regeneration is the turn's one retry (docs/security.md A04).
+   */
+  maxRetries?: 0 | 1
+  /** Aborts the whole run, e.g. a turn deadline below the page's maxDuration. */
+  signal?: AbortSignal
 }
 
 /** Runs one agent turn that explores the repo with the read-only tools and returns its text. */
-export async function runRepoAgent({ task, prompt, repo }: RepoAgentRequest): Promise<string> {
+export async function runRepoAgent({
+  task,
+  prompt,
+  repo,
+  maxRetries,
+  signal,
+}: RepoAgentRequest): Promise<string> {
   let message: Awaited<ReturnType<Anthropic['beta']['messages']['toolRunner']>>
+  const base = getClient()
+  const client = maxRetries === 0 ? base.withOptions({ maxRetries: 0 }) : base
   try {
-    message = await getClient().beta.messages.toolRunner({
-      model: CLAUDE_MODEL,
-      max_tokens: 16000,
-      max_iterations: MAX_TOOL_ITERATIONS,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'medium' },
-      system: `${task}\n\n${UNTRUSTED_REPO}`,
-      tools: [...createRepoTools(repo)],
-      messages: [{ role: 'user', content: prompt }],
-    })
+    message = await client.beta.messages.toolRunner(
+      {
+        model: CLAUDE_MODEL,
+        max_tokens: 16000,
+        max_iterations: MAX_TOOL_ITERATIONS,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'medium' },
+        system: `${task}\n\n${UNTRUSTED_REPO}`,
+        tools: [...createRepoTools(repo)],
+        messages: [{ role: 'user', content: prompt }],
+      },
+      signal ? { signal } : undefined,
+    )
   } catch (error) {
+    if (signal?.aborted) {
+      throw new ClaudeIncompleteError('Claude ran past the turn deadline.')
+    }
     if (error instanceof Anthropic.APIError) {
       throw new ClaudeUnavailableError('Claude is unavailable right now. Please try again.')
     }

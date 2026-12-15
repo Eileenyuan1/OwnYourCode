@@ -11,8 +11,18 @@ import {
 import { formatCitation, type Citation, type RepoFileIndex } from '@/lib/rules/citations'
 import type { KnowledgeTopic } from '@/lib/rules/knowledge-map'
 
-/** One try plus one regeneration when the reply or its citations are invalid (PRD §6). */
+/**
+ * One try plus one regeneration when the reply or its citations are invalid (PRD §6). The
+ * regeneration is the turn's one retry, so each run asks the SDK for no retries of its own
+ * (docs/security.md A04). Each run is capped at 12 model iterations in lib/ai/claude.ts.
+ */
 export const MAX_ATTEMPTS = 2
+
+/**
+ * Deadline for one AI mock turn, below the pages' maxDuration of 300 s. A request the platform
+ * kills never releases its rate limit slot, which then blocks the user for IN_FLIGHT_STALE_MS.
+ */
+export const TURN_TIMEOUT_MS = 240_000
 
 const QUESTIONS_FAILED = 'Could not prepare valid interview questions. Please try again.'
 const GRADE_FAILED = 'Could not check your answer against the code. Please try again.'
@@ -108,14 +118,19 @@ async function runChecked<T>(
   repo: RepoSnapshot,
   check: (reply: string) => Check<T>,
   deps: AiMockAgentDeps,
+  signal: AbortSignal,
 ): Promise<T | null> {
   let prompt = `${data}\n\n${ask}`
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    // Past the deadline, a regeneration could not finish in time either.
+    if (signal.aborted) return null
     let reply: string
     try {
-      reply = await deps.runRepoAgent({ task, prompt, repo })
-    } catch {
-      // Refusals, API failures, and early stops all surface as a retryable error to the user.
+      reply = await deps.runRepoAgent({ task, prompt, repo, maxRetries: 0, signal })
+    } catch (error) {
+      // A09: only the error type; messages can hold request details. Refusals, API failures,
+      // and early stops all surface as a retryable error to the user.
+      console.error(`AI mock agent failed (${error instanceof Error ? error.name : 'unknown'})`)
       return null
     }
     const checked = check(reply)
@@ -141,6 +156,7 @@ export async function generateAiMockQuestions(
   topics: readonly KnowledgeTopic[],
   repo: RepoSnapshot,
   deps: AiMockAgentDeps,
+  signal: AbortSignal = AbortSignal.timeout(TURN_TIMEOUT_MS),
 ): Promise<GenerateAiMockQuestionsResult> {
   const files = lineCounts(repo)
   const data = asData(
@@ -164,6 +180,7 @@ export async function generateAiMockQuestions(
       return checked.ok ? { ok: true, value: checked.questions } : checked
     },
     deps,
+    signal,
   )
   return questions ? { ok: true, questions } : { ok: false, error: QUESTIONS_FAILED }
 }
@@ -176,6 +193,7 @@ export async function gradeAiMockAnswer(
   request: GradeRequest,
   repo: RepoSnapshot,
   deps: AiMockAgentDeps,
+  signal: AbortSignal = AbortSignal.timeout(TURN_TIMEOUT_MS),
 ): Promise<GradeResult> {
   const files = lineCounts(repo)
   const followUpAllowed = !request.followUp
@@ -201,6 +219,7 @@ export async function gradeAiMockAnswer(
       return checked.ok ? { ok: true, value: checked.graded } : checked
     },
     deps,
+    signal,
   )
   return graded ? { ok: true, graded } : { ok: false, error: GRADE_FAILED }
 }

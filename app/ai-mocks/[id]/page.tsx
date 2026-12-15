@@ -7,7 +7,8 @@ import { getDb } from '@/lib/db/client'
 import { getAiMockReport, getAiMockView } from '@/lib/services/ai-mock'
 import { AiMockReportView, AiMockSessionView } from '../ai-mock-view'
 
-// The answer action runs one agent turn; stays below IN_FLIGHT_STALE_MS (lib/rules/rate-limit.ts).
+// The answer action runs one agent turn, cut off at TURN_TIMEOUT_MS (240 s) so it ends before
+// this limit; stays below IN_FLIGHT_STALE_MS (lib/rules/rate-limit.ts).
 export const maxDuration = 300
 
 export const metadata: Metadata = {

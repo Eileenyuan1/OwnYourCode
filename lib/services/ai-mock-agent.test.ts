@@ -5,6 +5,7 @@ import {
   generateAiMockQuestions,
   gradeAiMockAnswer,
   MAX_ATTEMPTS,
+  TURN_TIMEOUT_MS,
   type GradeRequest,
 } from './ai-mock-agent'
 
@@ -96,6 +97,62 @@ describe('generateAiMockQuestions', () => {
     expect(await generateAiMockQuestions(topics, repo, { runRepoAgent: throwing })).toMatchObject({
       ok: false,
     })
+  })
+
+  it('logs only the error type when the agent throws (A09)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    class ClaudeUnavailableError extends Error {
+      override name = 'ClaudeUnavailableError'
+    }
+    const throwing = vi.fn().mockRejectedValue(new ClaudeUnavailableError('req_abc123 secret'))
+
+    await generateAiMockQuestions(topics, repo, { runRepoAgent: throwing })
+
+    expect(log).toHaveBeenCalledWith('AI mock agent failed (ClaudeUnavailableError)')
+    expect(JSON.stringify(log.mock.calls)).not.toContain('req_abc123')
+    log.mockRestore()
+  })
+
+  it('asks for no SDK retries, since the regeneration is the one retry (A04)', async () => {
+    const runRepoAgent = agentReplying(questions(5, 'src/missing.ts'), questions(5))
+    const signal = new AbortController().signal
+
+    await generateAiMockQuestions(topics, repo, { runRepoAgent }, signal)
+
+    expect(runRepoAgent).toHaveBeenCalledTimes(MAX_ATTEMPTS)
+    for (const [call] of runRepoAgent.mock.calls) {
+      expect(call).toMatchObject({ maxRetries: 0, signal })
+    }
+  })
+
+  it('makes no call once the turn deadline has passed', async () => {
+    const runRepoAgent = agentReplying(questions(5))
+
+    const result = await generateAiMockQuestions(
+      topics,
+      repo,
+      { runRepoAgent },
+      AbortSignal.abort(),
+    )
+
+    expect(result).toMatchObject({ ok: false })
+    expect(runRepoAgent).not.toHaveBeenCalled()
+  })
+
+  it('does not regenerate after the deadline passes during the first run', async () => {
+    const controller = new AbortController()
+    const runRepoAgent = vi.fn(async () => {
+      controller.abort()
+      return 'not json'
+    })
+
+    await generateAiMockQuestions(topics, repo, { runRepoAgent }, controller.signal)
+
+    expect(runRepoAgent).toHaveBeenCalledTimes(1)
+  })
+
+  it("ends a turn in about 240 s, before the pages' 300 s maxDuration", () => {
+    expect(TURN_TIMEOUT_MS).toBe(240_000)
   })
 })
 
