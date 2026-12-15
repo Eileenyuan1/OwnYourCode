@@ -172,6 +172,8 @@ const MESSAGES: Record<PeerMockError, string> = {
   unknown_question: 'Question not found.',
   invalid_rating: 'Choose correct, partial, or incorrect, with a note of at most 500 characters.',
   unrated_questions: 'Rate every question before completing the peer mock.',
+  no_questions:
+    "The questions of this peer mock were removed when the repo's knowledge map was rebuilt. Start a new one.",
 }
 
 function failure(error: PeerMockError): PeerMockFailure {

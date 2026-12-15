@@ -199,6 +199,8 @@ const MESSAGES: Record<AiMockError, string> = {
   not_candidate: NOT_FOUND.error,
   session_completed: 'This AI mock is completed and read only.',
   not_current_question: 'That question is not the current one. Reload the page.',
+  no_questions:
+    "The questions of this interview were removed when the repo's knowledge map was rebuilt. Start a new one.",
 }
 
 function failure(error: AiMockError): AiMockFailure {

@@ -49,6 +49,13 @@ export function AiMockSessionView({ view }: { view: AiMockView }) {
         </section>
       )}
 
+      {view.total === 0 && (
+        <p role="status" className="text-zinc-600 dark:text-zinc-400">
+          The questions of this interview were removed when the repo&apos;s knowledge map was
+          rebuilt. Start a new AI mock from the repo page.
+        </p>
+      )}
+
       {history.length > 0 && (
         <section aria-labelledby="answers" className="flex flex-col gap-3">
           <h2 id="answers" className="text-lg font-semibold">

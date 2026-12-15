@@ -116,6 +116,15 @@ describe('AiMockSessionView', () => {
   })
 })
 
+describe('AiMockSessionView without questions', () => {
+  it('explains that the questions were removed instead of showing an answer box', () => {
+    render(<AiMockSessionView view={view({ total: 0, asked: [], turn: null })} />)
+
+    expect(screen.getByRole('status').textContent).toMatch(/knowledge map was\s+rebuilt/)
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
+
 describe('AiMockReportView', () => {
   it('shows each question with its verdict and a link to the cited lines', () => {
     render(<AiMockReportView report={report()} />)

@@ -34,6 +34,7 @@ export type PeerMockError =
   | 'unknown_question'
   | 'invalid_rating'
   | 'unrated_questions'
+  | 'no_questions'
 
 export type PeerMockResult<T> = ({ ok: true } & T) | { ok: false; error: PeerMockError }
 
@@ -151,6 +152,8 @@ export function completeSession(
 ): PeerMockResult<{ session: PeerMockSession; masteryUpdates: MasteryUpdate[] }> {
   if (!isInterviewer(session, userId)) return fail('not_interviewer')
   if (session.status === 'completed') return fail('session_completed')
+  // Rebuilding the repo's topics deletes their questions; nothing is left to complete.
+  if (session.questions.length === 0) return fail('no_questions')
   // Object.hasOwn ignores inherited keys, so a question id like "constructor"
   // cannot look rated through Object.prototype.
   const isRated = (question: PeerMockQuestion) => Object.hasOwn(session.ratings, question.id)
