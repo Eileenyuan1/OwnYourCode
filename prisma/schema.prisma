@@ -23,6 +23,7 @@ model Repo {
   files     RepoFile[]
   topics    KnowledgeTopic[]
   peerMocks PeerMockSession[]
+  aiMocks   AiMockSession[]
 
   @@unique([userId, owner, name])
 }
@@ -58,6 +59,7 @@ model KnowledgeTopic {
   quizAttempts      QuizAttempt[]
   mastery           Mastery[]
   peerMockQuestions PeerMockQuestion[]
+  aiMockQuestions   AiMockQuestion[]
 
   @@unique([repoId, position])
 }
@@ -173,4 +175,59 @@ model PeerMockRating {
   rating     PeerRating
   /// At most 500 characters (lib/rules/peer-mock-content.ts).
   note       String?
+}
+
+enum AiMockStatus {
+  not_started
+  in_progress
+  completed
+}
+
+enum AiMockVerdict {
+  consistent
+  unclear
+  contradicts
+}
+
+/// An AI Mock Interview session (F5) on one repo, owned by the candidate.
+model AiMockSession {
+  id          String           @id @default(cuid())
+  repoId      String
+  repo        Repo             @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  /// GitHub account id of the repo owner.
+  candidateId String
+  status      AiMockStatus     @default(not_started)
+  /// Bumped on every write, so two requests cannot overwrite each other.
+  version     Int              @default(0)
+  createdAt   DateTime         @default(now())
+  questions   AiMockQuestion[]
+
+  @@index([candidateId, repoId])
+}
+
+/// One AI prepared question, the candidate's answer, and at most one follow-up.
+/// Answer and verdict columns stay null until that turn is graded.
+model AiMockQuestion {
+  id               String         @id
+  sessionId        String
+  session          AiMockSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  position         Int
+  topicId          String
+  topic            KnowledgeTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  prompt           String
+  /// `path` or `path:start-end`, already checked against the repo's files.
+  citations        String[]
+  answer           String?
+  verdict          AiMockVerdict?
+  feedback         String?
+  /// The one citation backing the verdict, already checked.
+  verdictCitation  String?
+  /// Asked once when the first answer is unclear (PRD F5).
+  followUpPrompt   String?
+  followUpAnswer   String?
+  followUpVerdict  AiMockVerdict?
+  followUpFeedback String?
+  followUpCitation String?
+
+  @@unique([sessionId, position])
 }

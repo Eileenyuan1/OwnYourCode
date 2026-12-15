@@ -10,13 +10,18 @@ import {
   runRepoAgent,
 } from './claude'
 
-const { toolRunner } = vi.hoisted(() => ({ toolRunner: vi.fn() }))
+const { toolRunner, withOptions } = vi.hoisted(() => ({
+  toolRunner: vi.fn(),
+  withOptions: vi.fn(),
+}))
 
 // Never call the real API: replace the SDK client.
 vi.mock('@anthropic-ai/sdk', () => {
   class APIError extends Error {}
   const Anthropic = vi.fn(function Anthropic() {
-    return { beta: { messages: { toolRunner } } }
+    const client = { beta: { messages: { toolRunner } }, withOptions }
+    withOptions.mockReturnValue(client)
+    return client
   })
   return { default: Object.assign(Anthropic, { APIError }), APIError }
 })
@@ -107,6 +112,36 @@ describe('runRepoAgent', () => {
 
     expect(error).toBeInstanceOf(ClaudeUnavailableError)
     expect(String(error)).not.toContain('req_abc123')
+  })
+
+  it('keeps the SDK retry by default and drops it when the caller regenerates (A04)', async () => {
+    toolRunner.mockResolvedValue({ stop_reason: 'end_turn', content: [] })
+
+    await runRepoAgent({ task: 't', prompt: 'p', repo })
+    expect(withOptions).not.toHaveBeenCalled()
+
+    await runRepoAgent({ task: 't', prompt: 'p', repo, maxRetries: 0 })
+    expect(withOptions).toHaveBeenCalledWith({ maxRetries: 0 })
+    withOptions.mockClear()
+  })
+
+  it('passes the abort signal and reports a passed deadline as incomplete', async () => {
+    const controller = new AbortController()
+    toolRunner.mockImplementation(async () => {
+      controller.abort()
+      throw new Error('Request was aborted.')
+    })
+
+    const error = await runRepoAgent({
+      task: 't',
+      prompt: 'p',
+      repo,
+      signal: controller.signal,
+    }).catch((e: unknown) => e)
+
+    expect(toolRunner.mock.calls[0][1]).toEqual({ signal: controller.signal })
+    expect(error).toBeInstanceOf(ClaudeIncompleteError)
+    expect((error as Error).name).toBe('ClaudeIncompleteError')
   })
 
   it('throws when Claude refuses', async () => {

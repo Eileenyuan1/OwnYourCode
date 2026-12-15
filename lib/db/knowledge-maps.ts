@@ -6,13 +6,26 @@ import type { KnowledgeMapStore } from '@/lib/services/knowledge-map'
 
 // Callers check that the repo belongs to the user (getByIdForUser) before using this store.
 
+/** Citations read back from the database. They were checked before saving, so they parse. */
+export function toSavedCitations(texts: string[]): Citation[] {
+  return texts.map((text) => parseCitation(text)).filter((c): c is Citation => !!c)
+}
+
 function toTopic(row: { title: string; summary: string; citations: string[] }): KnowledgeTopic {
-  return {
-    title: row.title,
-    summary: row.summary,
-    // Saved citations were checked before saving, so they always parse.
-    citations: row.citations.map((text) => parseCitation(text)).filter((c): c is Citation => !!c),
-  }
+  return { title: row.title, summary: row.summary, citations: toSavedCitations(row.citations) }
+}
+
+/** The repo's saved topics in order with their ids, or null if it has no map yet. */
+export async function findSavedTopics(
+  db: PrismaClient,
+  repoId: string,
+): Promise<(KnowledgeTopic & { id: string })[] | null> {
+  const rows = await db.knowledgeTopic.findMany({
+    where: { repoId },
+    orderBy: { position: 'asc' },
+    select: { id: true, title: true, summary: true, citations: true },
+  })
+  return rows.length > 0 ? rows.map((row) => ({ id: row.id, ...toTopic(row) })) : null
 }
 
 export function createKnowledgeMapStore(db: PrismaClient): KnowledgeMapStore {
