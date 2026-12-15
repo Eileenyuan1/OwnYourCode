@@ -1,12 +1,16 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import Link from 'next/link'
 import { Suspense } from 'react'
+import { CreatePeerMockForm } from '@/app/peer-mocks/create-peer-mock-form'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getDb } from '@/lib/db/client'
 import { createKnowledgeMapStore } from '@/lib/db/knowledge-maps'
 import { createMasteryStore } from '@/lib/db/mastery'
+import { createPeerMockStore } from '@/lib/db/peer-mocks'
 import { createRepoStore } from '@/lib/db/repos'
 import { getKnowledgeMap } from '@/lib/services/knowledge-map'
+import { listPeerMocks } from '@/lib/services/peer-mock'
 import { GenerateMapForm } from './generate-map-form'
 import { KnowledgeMapView } from './knowledge-map-view'
 import { ReviewFirst } from './review-first'
@@ -38,6 +42,13 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
   const { repo, topics } = view
   // PRD F6: the repo is the user's (checked above), and scores are read for this user only.
   const weak = await createMasteryStore(db).weakTopics(user.id, repo.id)
+  // Loaded only after the ownership check above, and filtered by the user's id again (A01).
+  const peerMocks = topics
+    ? await listPeerMocks(user.id, repo.id, {
+        repos: createRepoStore(db),
+        store: createPeerMockStore(db),
+      })
+    : null
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -63,6 +74,32 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
           </>
         )}
       </section>
+      {topics && (
+        <section aria-labelledby="peer" className="flex flex-col gap-4">
+          <h2 id="peer" className="text-xl font-semibold">
+            Peer mock
+          </h2>
+          <p className="text-zinc-600 dark:text-zinc-400">
+            Invite a classmate to interview you with 5 questions about this code. They see the
+            reference answers and rate yours; you see everything once they complete it.
+          </p>
+          <CreatePeerMockForm repoId={repo.id} />
+          {peerMocks?.ok && peerMocks.sessions.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {peerMocks.sessions.map((session) => (
+                <li key={session.id}>
+                  <Link href={`/peer-mocks/${session.id}`} className="underline">
+                    {session.createdAt.toUTCString()}
+                  </Link>{' '}
+                  <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                    {session.status.replace('_', ' ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </>
   )
 }

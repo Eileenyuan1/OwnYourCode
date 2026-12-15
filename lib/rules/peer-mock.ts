@@ -1,4 +1,5 @@
 import { randomBytes as nodeRandomBytes, timingSafeEqual } from 'node:crypto'
+import type { MasteryOutcome } from './mastery'
 
 export type PeerMockStatus = 'not_started' | 'in_progress' | 'completed'
 
@@ -36,11 +37,8 @@ export type PeerMockError =
 
 export type PeerMockResult<T> = ({ ok: true } & T) | { ok: false; error: PeerMockError }
 
-// Peer ratings map 1:1 onto PRD §5.2 outcomes. Swap this alias for
-// MasteryOutcome from ./mastery once feat/mastery-rules merges.
-export type PeerMasteryOutcome = PeerRating
-
-export type MasteryUpdate = { topicId: string; outcome: PeerMasteryOutcome }
+// Peer ratings map 1:1 onto PRD §5.2 outcomes.
+export type MasteryUpdate = { topicId: string; outcome: MasteryOutcome }
 
 export type RandomBytes = (size: number) => Uint8Array
 
@@ -177,6 +175,6 @@ export function revokeInterviewer(
   return { ok: true, session: { ...revoked, status: 'not_started', ratings: {} } }
 }
 
-export function toMasteryOutcome(rating: PeerRating): PeerMasteryOutcome {
+export function toMasteryOutcome(rating: PeerRating): MasteryOutcome {
   return rating
 }
