@@ -86,9 +86,10 @@ export function createAiMockStore(db: PrismaClient): AiMockStore {
     return row.id
   }
 
-  async function findById(sessionId: string) {
-    const row = await db.aiMockSession.findUnique({
-      where: { id: sessionId },
+  async function findByIdForCandidate(userId: string, sessionId: string) {
+    // A01: another user's session is never loaded, not just hidden later by the service.
+    const row = await db.aiMockSession.findFirst({
+      where: { id: sessionId, candidateId: userId },
       include: aiMockInclude,
     })
     return row && toStored(row)
@@ -174,7 +175,7 @@ export function createAiMockStore(db: PrismaClient): AiMockStore {
     findTopics: (repoId: string) => findSavedTopics(db, repoId),
     getFileContents: maps.getFileContents,
     create,
-    findById,
+    findByIdForCandidate,
     recordAnswer,
     listForCandidate,
     findTopicMastery,

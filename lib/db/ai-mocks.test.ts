@@ -85,7 +85,7 @@ describe('createAiMockStore recordAnswer (§5.2, §5.3, #14)', () => {
       await store.recordAnswer(sessionId, 0, 'in_progress', write('q1'), CANDIDATE, update),
     ).toBe(true)
 
-    const stored = await store.findById(sessionId)
+    const stored = await store.findByIdForCandidate(CANDIDATE, sessionId)
     expect(stored?.version).toBe(1)
     expect(stored?.questions[0].answer?.text).toBe('A session cookie.')
     expect(await mastery()).toMatchObject({ score: 10, attempts: 1 })
@@ -97,7 +97,7 @@ describe('createAiMockStore recordAnswer (§5.2, §5.3, #14)', () => {
       await store.recordAnswer(sessionId, 0, 'in_progress', write('q1'), CANDIDATE, update),
     ).toBe(false)
 
-    expect((await store.findById(sessionId))?.version).toBe(1)
+    expect((await store.findByIdForCandidate(CANDIDATE, sessionId))?.version).toBe(1)
     expect(await savedAnswer('q1')).toBeNull()
     expect(await mastery()).toBeNull()
   })
@@ -126,10 +126,18 @@ describe('createAiMockStore recordAnswer (§5.2, §5.3, #14)', () => {
       }),
     ).rejects.toThrow()
 
-    expect((await store.findById(sessionId))?.version).toBe(0)
-    expect((await store.findById(otherSessionId))?.version).toBe(0)
+    expect((await store.findByIdForCandidate(CANDIDATE, sessionId))?.version).toBe(0)
+    expect((await store.findByIdForCandidate(CANDIDATE, otherSessionId))?.version).toBe(0)
     expect(await savedAnswer('other-q1')).toBeNull()
     expect(await mastery()).toBeNull()
+  })
+})
+
+describe('createAiMockStore findByIdForCandidate (A01, #14)', () => {
+  it("loads the candidate's own session and returns null for anyone else", async () => {
+    expect((await store.findByIdForCandidate(CANDIDATE, sessionId))?.id).toBe(sessionId)
+    expect(await store.findByIdForCandidate(OTHER_USER, sessionId)).toBeNull()
+    expect(await store.findByIdForCandidate(CANDIDATE, 'missing')).toBeNull()
   })
 })
 

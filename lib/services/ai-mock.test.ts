@@ -342,7 +342,7 @@ describe('submitAiMockAnswer', () => {
 
   it('writes the answer and mastery in one transaction: a stale write changes neither', async () => {
     const sessionId = await created()
-    const stored = await deps.store.findById(sessionId)
+    const stored = await deps.store.findByIdForCandidate(CANDIDATE, sessionId)
     if (!stored) throw new Error('missing')
     await answer(sessionId, 'consistent')
 
@@ -373,7 +373,8 @@ describe('submitAiMockAnswer', () => {
   it('rejects any new answer once the session is completed, without calling the agent', async () => {
     const sessionId = await created()
     for (let i = 0; i < 5; i++) await answer(sessionId, 'consistent')
-    const lastQuestion = (await deps.store.findById(sessionId))!.questions[4].id
+    const lastQuestion = (await deps.store.findByIdForCandidate(CANDIDATE, sessionId))!.questions[4]
+      .id
     agent.mockClear()
     limitCalls = 0
 
@@ -386,7 +387,8 @@ describe('submitAiMockAnswer', () => {
 
   it('rejects an answer to a question that is not the current one', async () => {
     const sessionId = await created()
-    const secondQuestion = (await deps.store.findById(sessionId))!.questions[1].id
+    const secondQuestion = (await deps.store.findByIdForCandidate(CANDIDATE, sessionId))!
+      .questions[1].id
     agent.mockClear()
 
     const result = await submitAiMockAnswer(CANDIDATE, sessionId, secondQuestion, 'Early.', deps)
@@ -397,7 +399,7 @@ describe('submitAiMockAnswer', () => {
 
   it('rejects an empty answer without calling the agent', async () => {
     const sessionId = await created()
-    const first = (await deps.store.findById(sessionId))!.questions[0].id
+    const first = (await deps.store.findByIdForCandidate(CANDIDATE, sessionId))!.questions[0].id
     agent.mockClear()
 
     const result = await submitAiMockAnswer(CANDIDATE, sessionId, first, '   ', deps)
@@ -408,7 +410,7 @@ describe('submitAiMockAnswer', () => {
 
   it('saves nothing when the AI limit is reached', async () => {
     const sessionId = await created()
-    const first = (await deps.store.findById(sessionId))!.questions[0].id
+    const first = (await deps.store.findByIdForCandidate(CANDIDATE, sessionId))!.questions[0].id
     limited = true
 
     const result = await submitAiMockAnswer(CANDIDATE, sessionId, first, 'Answer.', deps)
@@ -420,7 +422,7 @@ describe('submitAiMockAnswer', () => {
 
   it('puts the answer in the prompt as data, never in the trusted task', async () => {
     const sessionId = await created()
-    const first = (await deps.store.findById(sessionId))!.questions[0].id
+    const first = (await deps.store.findByIdForCandidate(CANDIDATE, sessionId))!.questions[0].id
     agent.mockResolvedValueOnce(verdictReply('consistent'))
 
     await submitAiMockAnswer(

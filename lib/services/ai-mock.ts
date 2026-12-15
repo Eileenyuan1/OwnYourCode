@@ -71,7 +71,8 @@ export type AiMockStore = {
   getFileContents: (repoId: string) => Promise<RepoSnapshot>
   /** Saves a new not started session with its questions and returns its id. */
   create: (repoId: string, candidateId: string, questions: NewAiMockQuestion[]) => Promise<string>
-  findById: (sessionId: string) => Promise<StoredAiMock | null>
+  /** The session if `userId` is its candidate, else null (A01). */
+  findByIdForCandidate: (userId: string, sessionId: string) => Promise<StoredAiMock | null>
   /**
    * Saves the graded answer, the new status, and the candidate's mastery change in one
    * transaction; false if `version` is no longer current. A null update saves no mastery.
@@ -269,22 +270,13 @@ export async function listAiMocks(
   return { ok: true, sessions: await deps.store.listForCandidate(userId, repo.id) }
 }
 
-async function loadOwn(
-  userId: string,
-  sessionId: string,
-  store: AiMockStore,
-): Promise<StoredAiMock | null> {
-  const stored = await store.findById(sessionId)
-  return stored && stored.candidateId === userId ? stored : null
-}
-
 /** The interview so far for the candidate. Verdicts stay hidden until the report. */
 export async function getAiMockView(
   userId: string,
   sessionId: string,
   deps: Pick<AiMockDeps, 'store'>,
 ): Promise<{ ok: true; view: AiMockView } | AiMockFailure> {
-  const stored = await loadOwn(userId, sessionId, deps.store)
+  const stored = await deps.store.findByIdForCandidate(userId, sessionId)
   if (!stored) return NOT_FOUND
 
   const turn = currentTurn(toSession(stored))
@@ -334,7 +326,7 @@ export async function submitAiMockAnswer(
   answer: string,
   deps: AiMockDeps,
 ): Promise<{ ok: true; completed: boolean } | AiMockFailure> {
-  const stored = await deps.store.findById(sessionId)
+  const stored = await deps.store.findByIdForCandidate(userId, sessionId)
   if (!stored) return NOT_FOUND
   const session = toSession(stored)
   // Access and status first, so a rejected answer spends no AI request.
@@ -409,7 +401,7 @@ export async function getAiMockReport(
   sessionId: string,
   deps: Pick<AiMockDeps, 'store'>,
 ): Promise<{ ok: true; report: AiMockReport } | AiMockFailure> {
-  const stored = await loadOwn(userId, sessionId, deps.store)
+  const stored = await deps.store.findByIdForCandidate(userId, sessionId)
   if (!stored) return NOT_FOUND
   const session = toSession(stored)
   if (!canViewReport(session, userId)) return NOT_COMPLETED
