@@ -4,7 +4,7 @@ import { signInAsTestUser } from './sign-in'
 
 // PRD F7 and §5.4, end to end against a production build. The AI that writes the questions is
 // the fake Anthropic API (e2e/fake-anthropic.mjs).
-test.skip(!hasDatabase && !process.env.CI, 'needs DATABASE_URL (CI provides a Postgres)')
+test.skip(!hasDatabase && !process.env.CI, 'needs E2E_DATABASE_URL (CI provides a Postgres)')
 
 test.beforeEach(() => resetRateLimits(USERS.peerCandidate.sub))
 

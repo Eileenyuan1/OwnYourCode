@@ -1,8 +1,14 @@
 import { defineConfig, devices } from '@playwright/test'
+import { e2eDatabaseUrl } from './e2e/database'
 
 const port = 3100
 // The fake Anthropic API (e2e/fake-anthropic.mjs). E2E never calls the real Claude API.
 const fakeAnthropicPort = 3101
+const fakeAnthropicUrl = `http://127.0.0.1:${fakeAnthropicPort}`
+
+// The app server's only database: E2E_DATABASE_URL, checked to be a local `*_e2e` Postgres.
+// An empty string overrides any DATABASE_URL in the shell, so without it the app has no database.
+const databaseUrl = e2eDatabaseUrl() ?? ''
 
 // Test-only secret, shared with e2e/sign-in.ts to build session cookies.
 // CI passes a random one per run, so the fallback string never signs anything outside a laptop.
@@ -21,26 +27,29 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   // Test a production build, like the deployed app. Skipped when E2E_BASE_URL points at a deploy.
-  // DATABASE_URL passes through from the environment; the Peer and AI Mock specs need it.
+  // Neither server is reused: one already on these ports could hold the real ANTHROPIC_API_KEY
+  // or another DATABASE_URL, and E2E must never call the real Claude API.
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : [
         {
           command: 'node e2e/fake-anthropic.mjs',
-          url: `http://localhost:${fakeAnthropicPort}/health`,
-          reuseExistingServer: !process.env.CI,
+          url: `${fakeAnthropicUrl}/health`,
+          reuseExistingServer: false,
           env: { FAKE_ANTHROPIC_PORT: String(fakeAnthropicPort) },
         },
         {
           command: `npm run build && npm run start -- --port ${port}`,
           url: `http://localhost:${port}/import`,
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: false,
           timeout: 180_000,
           env: {
             AUTH_SECRET: e2eAuthSecret,
             AUTH_TRUST_HOST: 'true',
-            ANTHROPIC_BASE_URL: `http://localhost:${fakeAnthropicPort}`,
+            ANTHROPIC_BASE_URL: fakeAnthropicUrl,
             ANTHROPIC_API_KEY: 'e2e-fake-key',
+            DATABASE_URL: databaseUrl,
+            DIRECT_URL: databaseUrl,
           },
         },
       ],

@@ -5,7 +5,7 @@ import { signInAsTestUser } from './sign-in'
 // PRD F5, end to end against a production build. Questions and verdicts come from the fake
 // Anthropic API (e2e/fake-anthropic.mjs): an answer saying "not sure" is unclear and gets one
 // follow-up, every other answer is consistent.
-test.skip(!hasDatabase && !process.env.CI, 'needs DATABASE_URL (CI provides a Postgres)')
+test.skip(!hasDatabase && !process.env.CI, 'needs E2E_DATABASE_URL (CI provides a Postgres)')
 
 test.beforeEach(() => resetRateLimits(USERS.aiCandidate.sub))
 

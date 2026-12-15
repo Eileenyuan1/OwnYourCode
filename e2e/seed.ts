@@ -1,4 +1,5 @@
 import { Client } from 'pg'
+import { e2eDatabaseUrl } from './database'
 
 /** E2E users. Each spec has its own candidate, so the `ai` limit (1 running) never collides. */
 export const USERS = {
@@ -15,7 +16,7 @@ export const REPOS = {
 
 export const COMMIT_SHA = '0123456789abcdef0123456789abcdef01234567'
 
-export const hasDatabase = Boolean(process.env.DATABASE_URL)
+export const hasDatabase = Boolean(process.env.E2E_DATABASE_URL)
 
 const FILES = [
   {
@@ -34,6 +35,7 @@ const TOPICS = [
 /**
  * Resets the E2E database and seeds one imported repo with a knowledge map per candidate,
  * as if they had imported it and built the map. Test data only, so plain SQL is fine here.
+ * Only global setup calls it, with the URL e2eDatabaseUrl() has checked.
  */
 export async function seedDatabase(connectionString: string) {
   const client = new Client({ connectionString })
@@ -82,7 +84,7 @@ export async function seedDatabase(connectionString: string) {
  * limit (20 an hour) like a first run.
  */
 export async function resetRateLimits(userId: string) {
-  const connectionString = process.env.DATABASE_URL
+  const connectionString = e2eDatabaseUrl()
   if (!connectionString) return
   const client = new Client({ connectionString })
   await client.connect()

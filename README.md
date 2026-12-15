@@ -63,7 +63,7 @@ flowchart LR
 | `GITHUB_TOKEN` | No | Raises the GitHub API rate limit for repo imports |
 | `ANTHROPIC_API_KEY` | For AI features | Claude API key; only `lib/ai/claude.ts` reads it |
 
-Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callback/github`). Production: Vercel environment variables, with a separate OAuth App. E2E sets its own test secret in `playwright.config.ts` and runs without a database: the pages it tests and the URL errors it checks never open a connection, because `lib/db/client.ts` connects on first use.
+Local: put them in `.env.local` (callback `http://localhost:3000/api/auth/callback/github`). Production: Vercel environment variables, with a separate OAuth App. E2E sets its own test secret in `playwright.config.ts` and runs without a database: the pages it tests and the URL errors it checks never open a connection, because `lib/db/client.ts` connects on first use. The Peer and AI Mock specs need `E2E_DATABASE_URL`, which global setup migrates and truncates, so it must point at `localhost` or `127.0.0.1` and a database whose name ends in `_e2e` (for example `postgresql://postgres:postgres@localhost:5432/ownyourcode_e2e`). E2E never reads `DATABASE_URL`; Playwright passes `E2E_DATABASE_URL` to the app server in its place.
 
 ## Documentation
 

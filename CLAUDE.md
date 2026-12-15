@@ -24,7 +24,7 @@ npm run typecheck      # Generate route types, then tsc --noEmit
 npm test               # Vitest unit and integration tests
 npm run test:coverage  # Vitest with the 70% coverage gate
 npm run test:e2e       # Playwright E2E against a production build, AI faked by e2e/fake-anthropic.mjs
-                       # Peer and AI Mock specs need DATABASE_URL to a throwaway Postgres (CI has one)
+                       # Peer and AI Mock specs need E2E_DATABASE_URL: a local Postgres named *_e2e (CI has one)
 npx prisma validate    # Check prisma/schema.prisma (CI runs this)
 npx prisma migrate dev --name <change>  # New migration after a schema change (needs DATABASE_URL)
 ```

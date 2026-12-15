@@ -103,4 +103,4 @@ createServer((req, res) => {
     }
     send(res, 200, message(JSON.stringify(reply)))
   })
-}).listen(port, () => console.log(`fake Anthropic API on ${port}`))
+}).listen(port, '127.0.0.1', () => console.log(`fake Anthropic API on 127.0.0.1:${port}`))
