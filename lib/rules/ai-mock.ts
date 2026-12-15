@@ -83,9 +83,18 @@ export function checkCanAnswer(
 }
 
 /**
+ * The verdict that scores a question (PRD §5.2): the follow-up verdict when a follow-up was
+ * asked, otherwise the first verdict. Null until the question is resolved.
+ */
+export function finalVerdict(question: AiMockQuestionState): Verdict | null {
+  return question.followUp ? question.followUp.verdict : question.verdict
+}
+
+/**
  * Records the verdict on the current turn. An unclear first answer opens the one follow-up;
  * the follow-up answer never opens another. The session completes once every question is
- * resolved, and every verdict counts toward the topic's mastery (PRD §5.2).
+ * resolved. Only a question's final verdict changes the topic's mastery (PRD §5.2), so the
+ * unclear answer that opens a follow-up returns no mastery update.
  */
 export function recordVerdict(
   session: AiMockSession,
@@ -96,7 +105,7 @@ export function recordVerdict(
   session: AiMockSession
   turn: Turn
   followUpAsked: boolean
-  masteryUpdate: MasteryUpdate
+  masteryUpdate: MasteryUpdate | null
 }> {
   const allowed = checkCanAnswer(session, userId, questionId)
   if (!allowed.ok) return allowed
@@ -115,7 +124,7 @@ export function recordVerdict(
     session: { ...next, status: currentTurn(next) ? 'in_progress' : 'completed' },
     turn,
     followUpAsked,
-    masteryUpdate: { topicId, outcome: verdict },
+    masteryUpdate: followUpAsked ? null : { topicId, outcome: verdict },
   }
 }
 

@@ -6,6 +6,7 @@ import {
   checkCanAnswer,
   createAiMockSession,
   currentTurn,
+  finalVerdict,
   recordVerdict,
   type AiMockError,
   type AiMockSession,
@@ -16,7 +17,7 @@ import {
 } from '@/lib/rules/ai-mock'
 import { checkAnswerText, MAX_ANSWER_LENGTH } from '@/lib/rules/ai-mock-content'
 import type { Citation } from '@/lib/rules/citations'
-import { recommendWeakTopics, type Mastery } from '@/lib/rules/mastery'
+import { outcomePoints, recommendWeakTopics, type Mastery } from '@/lib/rules/mastery'
 import { generateAiMockQuestions, gradeAiMockAnswer } from './ai-mock-agent'
 import type { SavedRepo } from './import-repo'
 import type { SavedTopic } from './peer-mock'
@@ -73,7 +74,7 @@ export type AiMockStore = {
   findById: (sessionId: string) => Promise<StoredAiMock | null>
   /**
    * Saves the graded answer, the new status, and the candidate's mastery change in one
-   * transaction; false if `version` is no longer current.
+   * transaction; false if `version` is no longer current. A null update saves no mastery.
    */
   recordAnswer: (
     sessionId: string,
@@ -81,7 +82,7 @@ export type AiMockStore = {
     status: AiMockStatus,
     write: AnswerWrite,
     candidateId: string,
-    update: MasteryUpdate,
+    update: MasteryUpdate | null,
   ) => Promise<boolean>
   listForCandidate: (candidateId: string, repoId: string) => Promise<AiMockSummary[]>
   /** Every topic of the repo with this user's mastery (0 and 0 attempts when missing). */
@@ -143,6 +144,9 @@ export type ReportTurn = {
   citation: Citation
 }
 
+/** PRD F5 and §5.2: the final verdict that scored the question, and its points. */
+export type QuestionScore = { verdict: Verdict; points: number }
+
 export type AiMockReport = {
   id: string
   repo: { owner: string; name: string }
@@ -150,6 +154,7 @@ export type AiMockReport = {
     number: number
     topicTitle: string
     prompt: string
+    score: QuestionScore
     followUp: (ReportTurn & { prompt: string }) | null
   })[]
   contradictions: { number: number; prompt: string; feedback: string; citation: Citation }[]
@@ -406,18 +411,23 @@ export async function getAiMockReport(
 ): Promise<{ ok: true; report: AiMockReport } | AiMockFailure> {
   const stored = await loadOwn(userId, sessionId, deps.store)
   if (!stored) return NOT_FOUND
-  if (!canViewReport(toSession(stored), userId)) return NOT_COMPLETED
+  const session = toSession(stored)
+  if (!canViewReport(session, userId)) return NOT_COMPLETED
 
-  const questions = stored.questions.map((question, i) => ({
-    number: i + 1,
-    topicTitle: question.topicTitle,
-    prompt: question.prompt,
-    // A completed session has a graded answer for every question.
-    ...reportTurn(question.answer!),
-    followUp: question.followUp?.answer
-      ? { prompt: question.followUp.prompt, ...reportTurn(question.followUp.answer) }
-      : null,
-  }))
+  const questions = stored.questions.map((question, i) => {
+    // A completed session has a final verdict for every question.
+    const verdict = finalVerdict(session.questions[i])!
+    return {
+      number: i + 1,
+      topicTitle: question.topicTitle,
+      prompt: question.prompt,
+      ...reportTurn(question.answer!),
+      score: { verdict, points: outcomePoints(verdict) },
+      followUp: question.followUp?.answer
+        ? { prompt: question.followUp.prompt, ...reportTurn(question.followUp.answer) }
+        : null,
+    }
+  })
   const contradictions = questions.flatMap((question) =>
     [question, question.followUp]
       .filter((turn) => turn?.verdict === 'contradicts')

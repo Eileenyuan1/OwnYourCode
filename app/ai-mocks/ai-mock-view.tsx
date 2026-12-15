@@ -108,6 +108,11 @@ function TurnResult({
   )
 }
 
+/** §5.2 points with a sign: +10, +3, or −10 (a true minus sign). */
+function formatPoints(points: number): string {
+  return points < 0 ? `−${Math.abs(points)}` : `+${points}`
+}
+
 /**
  * PRD F5 final report: each question with its verdict and cited lines, the contradictions,
  * and weak topics. All model text renders as plain text, never as HTML.
@@ -119,7 +124,8 @@ export function AiMockReportView({ report }: { report: AiMockReport }) {
       <div className="flex flex-col gap-2">
         <Heading repo={repo} title="AI mock report" />
         <p className="text-zinc-600 dark:text-zinc-400">
-          Completed. Each verdict links to the code it was checked against.
+          Completed. Each question scores its final verdict once (§5.2), and each verdict links to
+          the code it was checked against.
         </p>
       </div>
 
@@ -173,7 +179,12 @@ export function AiMockReportView({ report }: { report: AiMockReport }) {
               aria-label={`Question ${question.number}`}
               className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-5 dark:border-zinc-800"
             >
-              <p className="text-xs text-zinc-500 uppercase">{question.topicTitle}</p>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-xs text-zinc-500 uppercase">{question.topicTitle}</p>
+                <p className={`text-sm font-semibold ${VERDICT_STYLES[question.score.verdict]}`}>
+                  {`Score: ${formatPoints(question.score.points)} (${VERDICT_LABELS[question.score.verdict]})`}
+                </p>
+              </div>
               <TurnResult repo={repo} label={`${question.number}. `} turn={question} />
               {question.followUp && (
                 <TurnResult repo={repo} label="Follow-up: " turn={question.followUp} />

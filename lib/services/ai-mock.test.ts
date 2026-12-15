@@ -303,12 +303,14 @@ describe('submitAiMockAnswer', () => {
     ['consistent', 60],
     ['unclear', 53],
     ['contradicts', 40],
-  ])('a %s verdict moves mastery from 50 to %i', async (verdict, score) => {
+  ])('a final %s verdict moves mastery from 50 to %i', async (verdict, score) => {
     const sessionId = await created()
     await db.mastery.create({
       data: { userId: CANDIDATE, topicId: topicIds[0], score: 50, attempts: 2 },
     })
 
+    // An unclear verdict is final only on the follow-up answer.
+    if (verdict === 'unclear') await answer(sessionId, 'unclear')
     await answer(sessionId, verdict)
 
     expect(await masteryOf(0)).toEqual({ score, attempts: 3 })

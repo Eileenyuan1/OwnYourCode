@@ -18,6 +18,11 @@ const MIN_SCORE = 0
 const MAX_SCORE = 100
 const WEAK_THRESHOLD = 40
 
+/** PRD §5.2: the points one outcome adds to the score, before clamping. */
+export function outcomePoints(outcome: MasteryOutcome): number {
+  return DELTAS[outcome]
+}
+
 export function applyOutcome(mastery: Mastery, outcome: MasteryOutcome): Mastery {
   const score = Math.min(MAX_SCORE, Math.max(MIN_SCORE, mastery.score + DELTAS[outcome]))
   return { score, attempts: mastery.attempts + 1 }

@@ -126,7 +126,9 @@ export function createAiMockStore(db: PrismaClient): AiMockStore {
 
       await tx.aiMockQuestion.update({ where: { id: write.questionId, sessionId }, data: columns })
 
-      // PRD §5.2, in the same transaction as the answer.
+      // PRD §5.2, in the same transaction as the answer. No update means the answer only
+      // opened a follow-up, and the question scores once its final verdict is in.
+      if (!update) return true
       const where = { userId_topicId: { userId: candidateId, topicId: update.topicId } }
       const current = await tx.mastery.findUnique({
         where,
