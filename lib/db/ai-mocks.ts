@@ -1,7 +1,8 @@
 import 'server-only'
 import type { AiMockVerdict, Prisma, PrismaClient } from '@/lib/generated/prisma/client'
 import { formatCitation, parseCitation } from '@/lib/rules/citations'
-import { applyOutcome, INITIAL_MASTERY } from '@/lib/rules/mastery'
+import { INITIAL_MASTERY } from '@/lib/rules/mastery'
+import { applyOutcomesAtomically } from './mastery'
 import type { AiMockStore, AnswerRecord, StoredAiMock } from '@/lib/services/ai-mock'
 import { createKnowledgeMapStore, findSavedTopics, toSavedCitations } from './knowledge-maps'
 
@@ -130,17 +131,7 @@ export function createAiMockStore(db: PrismaClient): AiMockStore {
       // PRD §5.2, in the same transaction as the answer. No update means the answer only
       // opened a follow-up, and the question scores once its final verdict is in.
       if (!update) return true
-      const where = { userId_topicId: { userId: candidateId, topicId: update.topicId } }
-      const current = await tx.mastery.findUnique({
-        where,
-        select: { score: true, attempts: true },
-      })
-      const next = applyOutcome(current ?? INITIAL_MASTERY, update.outcome)
-      await tx.mastery.upsert({
-        where,
-        create: { userId: candidateId, topicId: update.topicId, ...next },
-        update: next,
-      })
+      await applyOutcomesAtomically(tx, candidateId, update.topicId, [update.outcome])
       return true
     })
   }

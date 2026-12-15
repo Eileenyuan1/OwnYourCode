@@ -1,7 +1,7 @@
 import 'server-only'
 import type { Prisma, PrismaClient } from '@/lib/generated/prisma/client'
 import { formatCitation } from '@/lib/rules/citations'
-import { applyOutcome, INITIAL_MASTERY } from '@/lib/rules/mastery'
+import { applyOutcomesAtomically } from './mastery'
 import type { PeerMockAnswerRating, PeerMockSession } from '@/lib/rules/peer-mock'
 import type { PeerMockStore, StoredPeerMock } from '@/lib/services/peer-mock'
 import { createKnowledgeMapStore, findSavedTopics, toSavedCitations } from './knowledge-maps'
@@ -146,17 +146,7 @@ export function createPeerMockStore(db: PrismaClient): PeerMockStore {
 
       // Applied in order, so two questions on one topic both count (PRD §5.2).
       for (const { topicId, outcome } of updates) {
-        const where = { userId_topicId: { userId: candidateId, topicId } }
-        const current = await tx.mastery.findUnique({
-          where,
-          select: { score: true, attempts: true },
-        })
-        const next = applyOutcome(current ?? INITIAL_MASTERY, outcome)
-        await tx.mastery.upsert({
-          where,
-          create: { userId: candidateId, topicId, ...next },
-          update: next,
-        })
+        await applyOutcomesAtomically(tx, candidateId, topicId, [outcome])
       }
       return true
     })

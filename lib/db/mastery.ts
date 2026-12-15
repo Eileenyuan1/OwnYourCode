@@ -1,10 +1,12 @@
 import 'server-only'
-import type { PrismaClient } from '@/lib/generated/prisma/client'
+import type { Prisma, PrismaClient } from '@/lib/generated/prisma/client'
 import {
-  applyOutcome,
   INITIAL_MASTERY,
+  MAX_SCORE,
+  MIN_SCORE,
+  outcomePoints,
   recommendWeakTopics,
-  type Mastery,
+  type MasteryOutcome,
 } from '@/lib/rules/mastery'
 import type { MasteryStore, MasteryUpdate } from '@/lib/services/learn'
 
@@ -19,6 +21,42 @@ export type WeakTopic = {
 
 export type MasteryDbStore = MasteryStore & {
   weakTopics: (userId: string, repoId: string) => Promise<WeakTopic[]>
+}
+
+/**
+ * PRD §5.2 in SQL, for every mastery write (Learn, Peer Mock, AI Mock). Each outcome is an
+ * increment followed by a clamp, the same as applyOutcome in order. The UPDATE locks the row
+ * until the transaction ends, so two writers on one user and topic queue up instead of one
+ * overwriting the other, which a read and then an upsert would allow. Prisma only, no raw SQL
+ * (A03). Run it inside the caller's transaction.
+ */
+export async function applyOutcomesAtomically(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  topicId: string,
+  outcomes: readonly MasteryOutcome[],
+): Promise<void> {
+  if (outcomes.length === 0) return
+  // ON CONFLICT DO NOTHING: a concurrent first write never raises P2002, which would abort the
+  // Postgres transaction.
+  await tx.mastery.createMany({
+    data: [{ userId, topicId, ...INITIAL_MASTERY }],
+    skipDuplicates: true,
+  })
+  const key = { userId, topicId }
+  for (const outcome of outcomes) {
+    const points = outcomePoints(outcome)
+    await tx.mastery.update({
+      where: { userId_topicId: key },
+      data: { score: { increment: points }, attempts: { increment: 1 } },
+    })
+    // Only the bound the increment moved toward can be crossed.
+    const bound = points > 0 ? MAX_SCORE : MIN_SCORE
+    await tx.mastery.updateMany({
+      where: { ...key, score: points > 0 ? { gt: bound } : { lt: bound } },
+      data: { score: bound },
+    })
+  }
 }
 
 /** Groups updates by topic, keeping the order each topic first appears in. */
@@ -46,16 +84,7 @@ export function createMasteryStore(db: PrismaClient): MasteryDbStore {
         if (count === 0) continue
         claimed = true
 
-        const saved = await tx.mastery.findUnique({
-          where: { userId_topicId: { userId, topicId } },
-          select: { score: true, attempts: true },
-        })
-        const next = outcomes.reduce<Mastery>(applyOutcome, saved ?? INITIAL_MASTERY)
-        await tx.mastery.upsert({
-          where: { userId_topicId: { userId, topicId } },
-          create: { userId, topicId, ...next },
-          update: next,
-        })
+        await applyOutcomesAtomically(tx, userId, topicId, outcomes)
       }
       return claimed
     })
