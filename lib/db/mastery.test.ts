@@ -2,9 +2,15 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { PrismaClient } from '@/lib/generated/prisma/client'
+import {
+  applyOutcome,
+  INITIAL_MASTERY,
+  type Mastery,
+  type MasteryOutcome,
+} from '@/lib/rules/mastery'
 import type { MasteryUpdate } from '@/lib/services/learn'
 import { createKnowledgeMapStore } from './knowledge-maps'
-import { createMasteryStore } from './mastery'
+import { applyOutcomesAtomically, createMasteryStore } from './mastery'
 import { createRepoStore } from './repos'
 import { createTestDb } from './test-db'
 
@@ -150,5 +156,37 @@ describe('createMasteryStore weakTopics (PRD F6, #12)', () => {
     expect(await store.weakTopics('user-1', otherRepoId)).toEqual([
       { id: otherTopic, title: 'Other', position: 0, score: 0, attempts: 1 },
     ])
+  })
+})
+
+describe('applyOutcomesAtomically (§5.2)', () => {
+  const run = (userId: string, topicId: string, outcomes: MasteryOutcome[]) =>
+    db.$transaction((tx) => applyOutcomesAtomically(tx, userId, topicId, outcomes))
+
+  it.each<[string, Mastery | null, MasteryOutcome[]]>([
+    ['a new topic', null, ['correct', 'partial']],
+    ['clamping at 100 between outcomes', { score: 95, attempts: 4 }, ['correct', 'incorrect']],
+    ['clamping at 0 between outcomes', { score: 5, attempts: 1 }, ['contradicts', 'unclear']],
+    ['eleven correct answers', null, Array<MasteryOutcome>(11).fill('consistent')],
+  ])('matches applyOutcome in order for %s', async (_, seed, outcomes) => {
+    if (seed) await db.mastery.create({ data: { userId: 'user-1', topicId: topics[0], ...seed } })
+
+    await run('user-1', topics[0], outcomes)
+
+    const expected = outcomes.reduce<Mastery>(applyOutcome, seed ?? INITIAL_MASTERY)
+    expect(await row('user-1', topics[0])).toMatchObject(expected)
+  })
+
+  it('writes nothing for no outcomes', async () => {
+    await run('user-1', topics[0], [])
+    expect(await row('user-1', topics[0])).toBeNull()
+  })
+
+  it('applies two writers to one topic one after the other, losing neither', async () => {
+    await Promise.all([
+      run('user-1', topics[0], ['correct']),
+      run('user-1', topics[0], ['partial']),
+    ])
+    expect(await row('user-1', topics[0])).toMatchObject({ score: 13, attempts: 2 })
   })
 })
