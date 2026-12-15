@@ -7,7 +7,7 @@ import { getDb } from '@/lib/db/client'
 import { createLessonStore } from '@/lib/db/lessons'
 import { createRepoStore } from '@/lib/db/repos'
 import { getLesson } from '@/lib/services/learn'
-import { CitationLinks } from '../../citation-links'
+import { CitationLinks } from '@/app/citation-links'
 import { FollowUpForm } from './follow-up-form'
 import { GenerateLessonForm } from './generate-lesson-form'
 import { LessonView } from './lesson-view'
@@ -53,7 +53,12 @@ async function LearnView({ params }: { params: Promise<{ id: string; position: s
         </Link>
         <h1 className="text-2xl font-semibold">{topic.title}</h1>
         <p className="text-zinc-600 dark:text-zinc-400">{topic.summary}</p>
-        <CitationLinks owner={repo.owner} name={repo.name} citations={topic.citations} />
+        <CitationLinks
+          owner={repo.owner}
+          name={repo.name}
+          commitSha={repo.commitSha}
+          citations={topic.citations}
+        />
       </div>
 
       {lesson ? (
@@ -65,6 +70,7 @@ async function LearnView({ params }: { params: Promise<{ id: string; position: s
             <LessonView
               owner={repo.owner}
               name={repo.name}
+              commitSha={repo.commitSha}
               explanation={lesson.explanation}
               citations={lesson.citations}
             />
@@ -78,6 +84,7 @@ async function LearnView({ params }: { params: Promise<{ id: string; position: s
               position={position}
               owner={repo.owner}
               name={repo.name}
+              commitSha={repo.commitSha}
             />
           </section>
           <section aria-labelledby="quiz" className="flex flex-col gap-4">

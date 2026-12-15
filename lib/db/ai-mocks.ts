@@ -10,7 +10,7 @@ import { createKnowledgeMapStore, findSavedTopics, toSavedCitations } from './kn
 // through recordAnswer, which only succeeds if nobody else wrote in between.
 
 const aiMockInclude = {
-  repo: { select: { id: true, owner: true, name: true } },
+  repo: { select: { id: true, owner: true, name: true, commitSha: true } },
   questions: {
     orderBy: { position: 'asc' },
     include: { topic: { select: { title: true, summary: true } } },

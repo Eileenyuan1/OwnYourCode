@@ -47,7 +47,7 @@ export type StoredAiMockQuestion = NewAiMockQuestion & {
 
 export type StoredAiMock = {
   id: string
-  repo: { id: string; owner: string; name: string }
+  repo: { id: string; owner: string; name: string; commitSha: string }
   candidateId: string
   status: AiMockStatus
   /** Bumped on every write, so two requests cannot overwrite each other. */
@@ -122,7 +122,7 @@ export type AiMockFailure = {
 
 export type AiMockView = {
   id: string
-  repo: { owner: string; name: string }
+  repo: { owner: string; name: string; commitSha: string }
   status: AiMockStatus
   total: number
   /** Questions asked so far, in order. Verdicts stay hidden until the report. */
@@ -150,7 +150,7 @@ export type QuestionScore = { verdict: Verdict; points: number }
 
 export type AiMockReport = {
   id: string
-  repo: { owner: string; name: string }
+  repo: { owner: string; name: string; commitSha: string }
   questions: (ReportTurn & {
     number: number
     topicTitle: string
@@ -304,7 +304,11 @@ export async function getAiMockView(
     ok: true,
     view: {
       id: stored.id,
-      repo: { owner: stored.repo.owner, name: stored.repo.name },
+      repo: {
+        owner: stored.repo.owner,
+        name: stored.repo.name,
+        commitSha: stored.repo.commitSha,
+      },
       status: stored.status,
       total: stored.questions.length,
       asked,
@@ -443,7 +447,11 @@ export async function getAiMockReport(
     ok: true,
     report: {
       id: stored.id,
-      repo: { owner: stored.repo.owner, name: stored.repo.name },
+      repo: {
+        owner: stored.repo.owner,
+        name: stored.repo.name,
+        commitSha: stored.repo.commitSha,
+      },
       questions,
       contradictions,
       weakTopics: recommendWeakTopics(mastery).map(({ title, mastery: m }) => ({

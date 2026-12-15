@@ -110,7 +110,12 @@ function TurnResult({
         {VERDICT_LABELS[turn.verdict]}
       </p>
       <p className="text-sm">{turn.feedback}</p>
-      <CitationLinks owner={repo.owner} name={repo.name} citations={[turn.citation]} />
+      <CitationLinks
+        owner={repo.owner}
+        name={repo.name}
+        commitSha={repo.commitSha}
+        citations={[turn.citation]}
+      />
     </div>
   )
 }
@@ -150,7 +155,12 @@ export function AiMockReportView({ report }: { report: AiMockReport }) {
                   Question {item.number}: {item.prompt}
                 </p>
                 <p>{item.feedback}</p>
-                <CitationLinks owner={repo.owner} name={repo.name} citations={[item.citation]} />
+                <CitationLinks
+                  owner={repo.owner}
+                  name={repo.name}
+                  commitSha={repo.commitSha}
+                  citations={[item.citation]}
+                />
               </li>
             ))}
           </ul>

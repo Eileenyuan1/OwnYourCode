@@ -20,7 +20,7 @@ function view(overrides: Partial<PeerMockView> = {}): PeerMockView {
   return {
     id: 'session1',
     role: 'candidate',
-    repo: { owner: 'own', name: 'app' },
+    repo: { owner: 'own', name: 'app', commitSha: '0123456789abcdef0123456789abcdef01234567' },
     status: 'in_progress',
     hasInterviewer: true,
     inviteExpiresAt: null,
@@ -97,7 +97,7 @@ describe('PeerMockSessionView', () => {
     expect(screen.getByText('Reference answer:')).toBeTruthy()
     expect(screen.getByText('Stateless API.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'src/auth.ts' }).getAttribute('href')).toBe(
-      'https://github.com/own/app/blob/HEAD/src/auth.ts',
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/src/auth.ts',
     )
     expect((screen.getByRole('radio', { name: 'partial' }) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('Vague.')
