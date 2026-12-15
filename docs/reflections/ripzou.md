@@ -1,4 +1,4 @@
-# Individual Reflection: RipZou
+# Individual Reflection: Xiaoman
 
 ## Plan
 
@@ -22,7 +22,7 @@ I wrote /post-review to turn a finished review into a GitHub review. Version 1 s
 
 Version 2 fixes that wording. It says to print one line only. The line starts with !. There is no second command. The path stays on the same line. A chat message that says posted is not proof. Claude must run gh pr view and report what GitHub shows. The file is .claude/skills/post-review/SKILL.md. The changelog points at log 23.
 
-/review-pr is a table. The rows are Context, Logic, Evidence, Architecture, and Risk. The Claude review on #49 said Approve. It went down those rows. It checked sign-in, raw SQL, and the fake API key. Eileen asked a different question. The E2E setup read DATABASE_URL. It could wipe that database. No row in the skill asks that. Claude did not bring it up. I added the check after her review. A prompt only runs the checks that are written down.
+/review-pr is a table. The rows are Context, Logic, Evidence, Architecture, and Risk. The Claude review on #49 said Approve. It went down those rows. It checked sign-in, raw SQL, and the fake API key. Peixin asked a different question. The E2E setup read DATABASE_URL. It could wipe that database. No row in the skill asks that. Claude did not bring it up. I added the check after her review. A prompt only runs the checks that are written down.
 
 ## Context
 

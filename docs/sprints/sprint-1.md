@@ -33,13 +33,13 @@ This section records points already written in the HW4 reflection. It does not a
 
 ## Standups
 
-### Eileen
+### Peixin
 
 - **24 Nov** Done: scaffolded the app, CLAUDE.md, Vitest, permissions. Next: TDD the URL rules. Blockers: none.
 - **24 Nov** Done: URL parsing and ignore rules, red then green (#1 to #3). Next: size limits. Blockers: none.
 - **25 Nov** Done: reflection and annotated session log (#5, #6). Next: Sprint 2 planning. Blockers: none.
 
-### RipZou
+### Xiaoman
 
 - **24 Nov** Done: plan for the import page. Next: GitHub tree client. Blockers: none.
 - **24 Nov** Done: GitHub tree client and the import page (#4). Next: annotate session logs. Blockers: none.

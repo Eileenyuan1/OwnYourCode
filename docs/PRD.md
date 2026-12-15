@@ -1,6 +1,6 @@
 # OwnYourCode PRD
 
-**Team:** [Eileenyuan1](https://github.com/Eileenyuan1) · [RipZou](https://github.com/RipZou)
+**Team:** Peixin ([Eileenyuan1](https://github.com/Eileenyuan1)) · Xiaoman ([RipZou](https://github.com/RipZou))
 
 ## 1. Problem & Solution
 

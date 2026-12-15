@@ -10,17 +10,18 @@ Sprint 1 could show kept files but did not know who imported them, had no CI, an
 
 | Issue | Owner | Scope | PR |
 |---|---|---|---|
-| [#17](https://github.com/Eileenyuan1/OwnYourCode/issues/17) | Eileen | Hooks, skills, agent, MCP, CI/CD, security gates | [#18](https://github.com/Eileenyuan1/OwnYourCode/pull/18), merged |
-| [#9](https://github.com/Eileenyuan1/OwnYourCode/issues/9) | Eileen | GitHub sign-in, stable user id, pages protected by default | [#19](https://github.com/Eileenyuan1/OwnYourCode/pull/19) |
-| [#21](https://github.com/Eileenyuan1/OwnYourCode/issues/21) | Eileen | Home page | [#23](https://github.com/Eileenyuan1/OwnYourCode/pull/23) |
-| [#20](https://github.com/Eileenyuan1/OwnYourCode/issues/20) | Eileen | Claude wrapper, read-only repo tools, citation rules | [#22](https://github.com/Eileenyuan1/OwnYourCode/pull/22) |
-| [#11](https://github.com/Eileenyuan1/OwnYourCode/issues/11) | Eileen | Knowledge map rules and generator (saving it needs #10) | [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24) |
-| [#10](https://github.com/Eileenyuan1/OwnYourCode/issues/10) | RipZou | Postgres and Prisma; save an import and reuse it | |
-| [#12](https://github.com/Eileenyuan1/OwnYourCode/issues/12) | RipZou | Mastery score rules (§5.2) | |
+| [#17](https://github.com/Eileenyuan1/OwnYourCode/issues/17) | Peixin | Hooks, skills, agent, MCP, CI/CD, security gates | [#18](https://github.com/Eileenyuan1/OwnYourCode/pull/18) |
+| [#9](https://github.com/Eileenyuan1/OwnYourCode/issues/9) | Peixin | GitHub sign-in, stable user id, pages protected by default | [#19](https://github.com/Eileenyuan1/OwnYourCode/pull/19) |
+| [#21](https://github.com/Eileenyuan1/OwnYourCode/issues/21) | Peixin | Home page | [#23](https://github.com/Eileenyuan1/OwnYourCode/pull/23) |
+| [#20](https://github.com/Eileenyuan1/OwnYourCode/issues/20) | Peixin | Claude wrapper, read-only repo tools, citation rules | [#22](https://github.com/Eileenyuan1/OwnYourCode/pull/22) |
+| [#11](https://github.com/Eileenyuan1/OwnYourCode/issues/11) | Peixin | Knowledge map rules, generator, and repo page | [#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24), [#35](https://github.com/Eileenyuan1/OwnYourCode/pull/35) |
+| [#10](https://github.com/Eileenyuan1/OwnYourCode/issues/10) | Xiaoman | Postgres and Prisma; save an import and reuse it | [#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32) |
+| [#12](https://github.com/Eileenyuan1/OwnYourCode/issues/12) | Xiaoman | Mastery score rules (§5.2) | [#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25) |
+| [#15](https://github.com/Eileenyuan1/OwnYourCode/issues/15) | Xiaoman | Peer Mock access rules (§5.4) | [#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30) |
 
 Follow-ups opened during review: [#26](https://github.com/Eileenyuan1/OwnYourCode/issues/26) per-user rate limit, [#27](https://github.com/Eileenyuan1/OwnYourCode/issues/27) pin imports to one commit.
 
-Out of scope: Learn mode (#13), AI mock (#14), and Peer mock (#15). They need #10.
+Out of scope: Learn mode (#13), AI mock (#14), and the Peer mock pages (#15). They need #10.
 
 ## Branch plan
 
@@ -30,6 +31,18 @@ One issue, one branch, one pull request. Branches that need another branch's cod
 - `feat/knowledge-map` on `feat/ai-foundation`
 
 Merge order: #19, #23, #22, #24.
+
+Worktrees ran three branches in parallel: `feat/mastery-rules` (#25), `feat/peer-mock-rules` (#30), and `feat/save-imported-repo` (#32).
+
+## What shipped
+
+- Claude Code tooling and CI/CD: hooks, skills, `security-reviewer`, Playwright MCP, Gitleaks, CodeQL, Claude review ([#18](https://github.com/Eileenyuan1/OwnYourCode/pull/18)).
+- GitHub sign-in with protected pages ([#19](https://github.com/Eileenyuan1/OwnYourCode/pull/19)) and the home page ([#23](https://github.com/Eileenyuan1/OwnYourCode/pull/23)).
+- Claude wrapper, read-only repo tools, citation rules ([#22](https://github.com/Eileenyuan1/OwnYourCode/pull/22)).
+- Mastery rules ([#25](https://github.com/Eileenyuan1/OwnYourCode/pull/25)) and Peer Mock access rules ([#30](https://github.com/Eileenyuan1/OwnYourCode/pull/30)), red then green.
+- Saved imports per user with Prisma ([#32](https://github.com/Eileenyuan1/OwnYourCode/pull/32)).
+- Knowledge map generator and repo page ([#24](https://github.com/Eileenyuan1/OwnYourCode/pull/24), [#35](https://github.com/Eileenyuan1/OwnYourCode/pull/35)).
+- HW5 evidence: skills v1 to v2, MCP logs, retrospectives ([#37](https://github.com/Eileenyuan1/OwnYourCode/pull/37), [#38](https://github.com/Eileenyuan1/OwnYourCode/pull/38), [#39](https://github.com/Eileenyuan1/OwnYourCode/pull/39), [#40](https://github.com/Eileenyuan1/OwnYourCode/pull/40)).
 
 ## Review
 
@@ -52,13 +65,13 @@ Every PR gets a C.L.E.A.R. review from the teammate (`/review-pr`) and from the 
 
 ## Standups
 
-### Eileen
+### Peixin
 
 - **1 Dec** Done: tooling and CI (#18), sign-in red and green (#19). Next: AI foundation, home page. Blockers: Claude review needed the GitHub App and a token.
 - **2 Dec** Done: fixed review findings on #19, #22, #24; merged #19, #22 to #24. Next: review #25, #30; knowledge map page. Blockers: map page waits for the database (#10).
 - **2 Dec** Done: reviewed #25, #30, #32; opened the map page (#35). Next: Learn mode (#13). Blockers: none.
 
-### RipZou
+### Xiaoman
 
 - **1 Dec** Done: C.L.E.A.R. review of #18; mastery rules with TDD in a worktree (#25). Next: Peer Mock rules. Blockers: none.
 - **2 Dec** Done: reviewed #19, #22 to #24 (found the unstable user id); Peer Mock rules (#30). Next: Prisma (#10). Blockers: Gitleaks flagged a test token.

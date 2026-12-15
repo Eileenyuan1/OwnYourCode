@@ -42,10 +42,14 @@ Next.js 16 (App Router) + TypeScript, Tailwind CSS 4.3.3, PostgreSQL (Neon) + Pr
 **Directory Structure:**
 - `app/`: Next.js App Router pages and layouts
 - `lib/rules/`: Business logic as pure functions (for TDD)
+- `lib/services/`: Use cases (import, Learn, AI Mock, Peer Mock, rate limit) built on rules, stores and the AI wrapper
+- `lib/auth/`: Auth.js config and the signed in user helper
+- `lib/github/`: GitHub REST calls for the repo tree and file contents
 - `lib/ai/`: Claude API wrapper (`claude.ts`, single point for mocking) and read-only agent tools (`repo-tools.ts`)
 - `lib/db/`: thin Prisma wrapper; `client.ts` (lazy `getDb()`, reads `DATABASE_URL`) and per user stores such as `repos.ts`
 - `lib/generated/prisma/`: Prisma client generated on `npm ci`; gitignored, never edit by hand
 - `prisma/`: `schema.prisma` and committed `migrations/`
+- `e2e/`: Playwright specs, seed data and a fake Anthropic server
 - `docs/`: Documentation
 - `public/`: Static assets
 
@@ -84,7 +88,7 @@ Every API route must check access to repo/session (OWASP A01). AI endpoints requ
 ## Claude Code Setup
 
 - **Hooks:** `protect-files` (blocks `.env*`, lock file, session logs), `format-on-edit` (Prettier + ESLint), `test-on-stop` (`npm test`). Hooks only see Edit and Write, so they are guardrails, not a security boundary.
-- **Skills:** `/tdd-feature`, `/create-pr`, `/review-pr` (C.L.E.A.R.)
+- **Skills:** `/tdd-feature`, `/create-pr`, `/review-pr` (C.L.E.A.R.), `/post-review`
 - **Agent:** `security-reviewer`
 - **MCP:** Playwright (`.mcp.json`)
 - **Parallel work:** one worktree per issue
