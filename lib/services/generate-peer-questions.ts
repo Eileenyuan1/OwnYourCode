@@ -8,6 +8,7 @@ import {
   PEER_QUESTION_COUNT,
   type PeerQuestion,
 } from '@/lib/rules/peer-mock-content'
+import { TURN_TIMEOUT_MS } from './ai-mock-agent'
 import { INVALID_REPLY, lineCounts, parseJson, runChecked, type Check } from './run-checked'
 
 export { MAX_ATTEMPTS } from './run-checked'
@@ -69,6 +70,8 @@ export async function generatePeerQuestions(
       ask: `Prepare the ${PEER_QUESTION_COUNT} interview questions.`,
       repo,
       name: 'Peer question agent',
+      // Ends the turn before maxDuration, so a killed request does not hold the `ai` slot.
+      signal: AbortSignal.timeout(TURN_TIMEOUT_MS),
     },
     (reply): Check<PeerQuestion[]> => {
       const draft = parseJson(DraftQuestions, reply)

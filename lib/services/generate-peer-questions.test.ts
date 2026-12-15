@@ -54,6 +54,8 @@ describe('generatePeerQuestions', () => {
     })
     expect(runRepoAgent).toHaveBeenCalledTimes(1)
     expect(runRepoAgent.mock.calls[0][0].repo).toBe(repo)
+    // A04: the turn deadline reaches the agent, so a killed request frees its `ai` slot.
+    expect(runRepoAgent.mock.calls[0][0].signal).toBeInstanceOf(AbortSignal)
   })
 
   it('puts topic text in the prompt as data, never in the trusted task', async () => {

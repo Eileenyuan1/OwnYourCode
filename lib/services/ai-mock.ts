@@ -4,7 +4,6 @@ import type { RepoSnapshot } from '@/lib/ai/repo-tools'
 import {
   canViewReport,
   checkCanAnswer,
-  createAiMockSession,
   currentTurn,
   finalVerdict,
   recordVerdict,
@@ -258,9 +257,8 @@ export async function createAiMock(
     prompt: question.prompt,
     citations: question.citations,
   }))
-  // getByIdForUser matched the repo on userId, so the signed in user is its owner.
-  const created = createAiMockSession(userId, userId, questions)
-  if (!created.ok) return failure(created.error)
+  // getByIdForUser matched the repo on userId, so the signed in user is its owner and the
+  // candidate (PRD §3): no further ownership check is needed here.
   return { ok: true, sessionId: await deps.store.create(repo.id, userId, questions) }
 }
 

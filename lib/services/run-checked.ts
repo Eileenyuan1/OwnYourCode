@@ -85,6 +85,8 @@ export async function runChecked<T>(
       '',
       'Your previous reply was rejected. Fix these problems and reply with the full JSON object again:',
       ...checked.errors.map((error) => `- ${error}`),
+      '',
+      ask,
     ].join('\n')
   }
   return null

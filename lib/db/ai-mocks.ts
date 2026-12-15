@@ -121,7 +121,7 @@ export function createAiMockStore(db: PrismaClient): AiMockStore {
     return db.$transaction(async (tx) => {
       // The version check and bump make this a compare and swap on the session row.
       const { count } = await tx.aiMockSession.updateMany({
-        where: { id: sessionId, version },
+        where: { id: sessionId, candidateId, version },
         data: { status, version: { increment: 1 } },
       })
       if (count !== 1) return false

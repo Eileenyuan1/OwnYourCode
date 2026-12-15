@@ -182,7 +182,10 @@ describe('applyOutcomesAtomically (§5.2)', () => {
     expect(await row('user-1', topics[0])).toBeNull()
   })
 
-  it('applies two writers to one topic one after the other, losing neither', async () => {
+  // PGlite has a single connection, so these two transactions run one after the other either
+  // way. This checks that sequential writers add up; it cannot catch a lost update under real
+  // concurrency (the old read then upsert passed it too). The row lock in Postgres covers that.
+  it('applies two sequential writers to one topic, losing neither', async () => {
     await Promise.all([
       run('user-1', topics[0], ['correct']),
       run('user-1', topics[0], ['partial']),

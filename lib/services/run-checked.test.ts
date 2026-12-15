@@ -39,7 +39,7 @@ describe('runChecked (PRD §6, A04)', () => {
     expect(await runChecked(request, check, { runRepoAgent })).toBeNull()
     expect(runRepoAgent).toHaveBeenCalledTimes(MAX_ATTEMPTS)
     expect(runRepoAgent.mock.calls[1][0].prompt).toMatch(
-      /^Data\.\n\n.*rejected[\s\S]*- Bad reply\.$/,
+      /^Data\.\n\n.*rejected[\s\S]*- Bad reply\.\n\nAsk\.$/,
     )
   })
 
