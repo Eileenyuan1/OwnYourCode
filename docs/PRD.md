@@ -89,9 +89,10 @@ Without a classmate, a student uses AI Mock alone.
 - A session has at most one interviewer; later joins are rejected.
 - The candidate can't be the interviewer of their own session.
 - Only the interviewer can rate answers; completed sessions are read-only.
-- The candidate can't see reference answers until the session is completed.
+- The candidate can see the questions before the session is completed, but can't see reference answers until it is completed.
 - The interviewer can see only that session, never the candidate's other sessions or mastery.
-- The candidate can revoke the interviewer at any time; access is lost immediately.
+- The interviewer's access lasts until the candidate revokes it, including after completion.
+- The candidate can revoke the interviewer at any time, also after completion; access is lost immediately. Revoking a completed session keeps its ratings.
 
 ## 6. AI Design
 

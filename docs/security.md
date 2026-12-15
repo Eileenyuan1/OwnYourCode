@@ -12,7 +12,7 @@
 | A06 Vulnerable components | `npm audit` in CI. |
 | A07 Auth failures | GitHub OAuth via Auth.js only. |
 | A08 Integrity | `main` requires passing CI; only `main` deploys to production. |
-| A09 Logging | Log access denials, never tokens or repo contents. |
+| A09 Logging | Log access denials, never tokens or repo contents. Known exposure: a signed out visitor to an invite link is sent to sign in with `callbackUrl=/peer/{token}`, so the raw invite token can appear in request logs of the sign-in route. It expires in 7 days, is single use (one interviewer per session), and stops working once the candidate revokes. |
 | A10 SSRF | Server fetches only GitHub hosts with validated owner and repo. |
 
 ## Known limitations
