@@ -27,7 +27,8 @@ export type AiMockSession = {
   questions: AiMockQuestionState[]
 }
 
-export type AiMockError = 'not_candidate' | 'session_completed' | 'not_current_question'
+export type AiMockError =
+  'not_candidate' | 'session_completed' | 'not_current_question' | 'no_questions'
 
 export type AiMockResult<T> = ({ ok: true } & T) | { ok: false; error: AiMockError }
 
@@ -76,6 +77,8 @@ export function checkCanAnswer(
   questionId: string,
 ): AiMockResult<{ turn: Turn }> {
   if (userId !== session.candidateId) return fail('not_candidate')
+  // Rebuilding the repo's topics deletes their questions; nothing is left to answer.
+  if (session.questions.length === 0) return fail('no_questions')
   const turn = currentTurn(session)
   if (session.status === 'completed' || !turn) return fail('session_completed')
   if (turn.questionId !== questionId) return fail('not_current_question')

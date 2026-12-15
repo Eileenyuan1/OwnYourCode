@@ -1,18 +1,22 @@
 import { VERDICTS, type Verdict } from './ai-mock'
 import { citationProblem, parseCitation, type Citation, type RepoFileIndex } from './citations'
+import {
+  checkDraftQuestions,
+  type CheckedQuestion,
+  type DraftQuestion,
+  type DraftQuestionsCheck,
+} from './draft-questions'
 
 export const AI_MOCK_QUESTION_COUNT = 5
 
 export const MAX_ANSWER_LENGTH = 4000
 
-/** A question as the model proposes it. `topic` is the 1-based number of a saved topic. */
-export type DraftAiMockQuestion = { topic: number; question: string; citations: string[] }
+export type DraftAiMockQuestion = DraftQuestion
 
 /** A question whose topic exists and whose citations all point at real files and lines. */
-export type AiMockQuestionDraft = { topicIndex: number; prompt: string; citations: Citation[] }
+export type AiMockQuestionDraft = CheckedQuestion
 
-export type AiMockQuestionsCheck =
-  { ok: true; questions: AiMockQuestionDraft[] } | { ok: false; errors: string[] }
+export type AiMockQuestionsCheck = DraftQuestionsCheck
 
 /** A verdict as the model proposes it. */
 export type DraftVerdict = {
@@ -33,43 +37,13 @@ export type GradedAnswer = {
 
 export type VerdictCheck = { ok: true; graded: GradedAnswer } | { ok: false; errors: string[] }
 
-/**
- * PRD F5: exactly 5 questions, each on a saved topic with at least one valid citation.
- * Errors name questions by position only: they go back to the model, so they never repeat
- * model-written (repo-influenced) text.
- */
+/** PRD F5: exactly 5 grounded questions (checkDraftQuestions). */
 export function checkAiMockQuestions(
   draft: readonly DraftAiMockQuestion[],
   topicCount: number,
   files: RepoFileIndex,
 ): AiMockQuestionsCheck {
-  const errors: string[] = []
-  if (draft.length !== AI_MOCK_QUESTION_COUNT) {
-    errors.push(`Expected ${AI_MOCK_QUESTION_COUNT} questions, got ${draft.length}.`)
-  }
-
-  draft.forEach((question, i) => {
-    const label = `Question ${i + 1}`
-    if (!Number.isInteger(question.topic) || question.topic < 1 || question.topic > topicCount) {
-      errors.push(`${label}: topic must be 1 to ${topicCount}.`)
-    }
-    if (!question.question.trim()) errors.push(`${label}: missing question.`)
-    if (question.citations.length === 0) errors.push(`${label}: needs at least one citation.`)
-    question.citations.forEach((text, j) => {
-      const problem = citationProblem(text, files)
-      if (problem) errors.push(`${label}, citation ${j + 1}: ${problem}.`)
-    })
-  })
-
-  if (errors.length > 0) return { ok: false, errors }
-  return {
-    ok: true,
-    questions: draft.map((question) => ({
-      topicIndex: question.topic - 1,
-      prompt: question.question.trim(),
-      citations: question.citations.map((text) => parseCitation(text)!),
-    })),
-  }
+  return checkDraftQuestions(draft, topicCount, files, AI_MOCK_QUESTION_COUNT)
 }
 
 function isVerdict(value: string): value is Verdict {

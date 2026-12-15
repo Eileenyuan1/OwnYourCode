@@ -56,20 +56,36 @@ describe('FollowUpForm', () => {
       question: 'Why JWT?',
       answer: { answer: 'Because it is stateless.', citations: cite },
     })
-    render(<FollowUpForm repoId="repo1" position={1} owner="own" name="app" />)
+    render(
+      <FollowUpForm
+        repoId="repo1"
+        position={1}
+        owner="own"
+        name="app"
+        commitSha="0123456789abcdef0123456789abcdef01234567"
+      />,
+    )
 
     await act(async () => ask('Why JWT?'))
 
     expect(askFollowUpAction).toHaveBeenCalledWith('repo1', 1, 'Why JWT?')
     expect(await screen.findByText('Because it is stateless.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'src/auth.ts' }).getAttribute('href')).toBe(
-      'https://github.com/own/app/blob/HEAD/src/auth.ts',
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/src/auth.ts',
     )
   })
 
   it('shows the error the action returns', async () => {
     vi.mocked(askFollowUpAction).mockResolvedValue({ status: 'error', error: 'Too many.' })
-    render(<FollowUpForm repoId="repo1" position={0} owner="own" name="app" />)
+    render(
+      <FollowUpForm
+        repoId="repo1"
+        position={0}
+        owner="own"
+        name="app"
+        commitSha="0123456789abcdef0123456789abcdef01234567"
+      />,
+    )
 
     await act(async () => ask('Why?'))
 

@@ -116,6 +116,22 @@ describe('createPeerMockStore complete (§5.2, §5.4, #15)', () => {
     expect(await mastery()).toMatchObject({ score: 10, attempts: 1 })
   })
 
+  it('scores both questions when two questions on one topic are completed', async () => {
+    await store.save(sessionId, 0, {
+      ...joinedAndRated(),
+      ratings: { q1: { rating: 'correct' }, q2: { rating: 'partial' } },
+    })
+
+    expect(
+      await store.complete(sessionId, 1, CANDIDATE, [
+        { topicId, outcome: 'correct' },
+        { topicId, outcome: 'partial' },
+      ]),
+    ).toBe(true)
+
+    expect(await mastery()).toMatchObject({ score: 13, attempts: 2 })
+  })
+
   it('returns false for a stale version and writes neither the status nor mastery', async () => {
     await store.save(sessionId, 0, joinedAndRated())
 

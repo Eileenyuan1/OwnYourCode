@@ -8,8 +8,10 @@ import {
   PEER_QUESTION_COUNT,
   type PeerQuestion,
 } from '@/lib/rules/peer-mock-content'
+import { TURN_TIMEOUT_MS } from './ai-mock-agent'
+import { INVALID_REPLY, lineCounts, parseJson, runChecked, type Check } from './run-checked'
 
-export const MAX_ATTEMPTS = 2
+export { MAX_ATTEMPTS } from './run-checked'
 const FAILED = 'Could not prepare valid interview questions. Please try again.'
 
 export type GeneratePeerQuestionsDeps = {
@@ -41,18 +43,6 @@ const DraftQuestions = z.object({
     .max(20),
 })
 
-function parseDraft(text: string): z.infer<typeof DraftQuestions> | null {
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
-  if (start === -1 || end < start) return null
-  try {
-    const parsed = DraftQuestions.safeParse(JSON.parse(text.slice(start, end + 1)))
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
-}
-
 function topicsAsData(topics: readonly KnowledgeTopic[]): string {
   const data = topics.map((topic, i) => ({
     number: i + 1,
@@ -72,34 +62,24 @@ export async function generatePeerQuestions(
   repo: RepoSnapshot,
   deps: GeneratePeerQuestionsDeps = { runRepoAgent },
 ): Promise<GeneratePeerQuestionsResult> {
-  const lineCounts = new Map([...repo].map(([path, text]) => [path, text.split('\n').length]))
-  const data = topicsAsData(topics)
-  let prompt = `${data}\n\nPrepare the ${PEER_QUESTION_COUNT} interview questions.`
-
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    let reply: string
-    try {
-      reply = await deps.runRepoAgent({ task: TASK, prompt, repo })
-    } catch {
-      // Refusals, API failures, and early stops all surface as a retryable error to the user.
-      return { ok: false, error: FAILED }
-    }
-    const draft = parseDraft(reply)
-    const check = draft
-      ? checkPeerQuestions(draft.questions, topics.length, lineCounts)
-      : {
-          ok: false as const,
-          errors: ['The reply was not the requested JSON object, or a field was too long.'],
-        }
-    if (check.ok) return { ok: true, questions: check.questions }
-
-    prompt = [
-      data,
-      '',
-      'Your previous questions were rejected. Fix these problems and reply with the full JSON object again:',
-      ...check.errors.map((error) => `- ${error}`),
-    ].join('\n')
-  }
-
-  return { ok: false, error: FAILED }
+  const files = lineCounts(repo)
+  const questions = await runChecked(
+    {
+      task: TASK,
+      data: topicsAsData(topics),
+      ask: `Prepare the ${PEER_QUESTION_COUNT} interview questions.`,
+      repo,
+      name: 'Peer question agent',
+      // Ends the turn before maxDuration, so a killed request does not hold the `ai` slot.
+      signal: AbortSignal.timeout(TURN_TIMEOUT_MS),
+    },
+    (reply): Check<PeerQuestion[]> => {
+      const draft = parseJson(DraftQuestions, reply)
+      if (!draft) return { ok: false, errors: [INVALID_REPLY] }
+      const checked = checkPeerQuestions(draft.questions, topics.length, files)
+      return checked.ok ? { ok: true, value: checked.questions } : checked
+    },
+    deps,
+  )
+  return questions ? { ok: true, questions } : { ok: false, error: FAILED }
 }

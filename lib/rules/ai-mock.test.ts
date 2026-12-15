@@ -67,6 +67,15 @@ describe('currentTurn', () => {
 })
 
 describe('checkCanAnswer', () => {
+  it('rejects an answer when the session has no questions left (topics rebuilt)', () => {
+    const empty: AiMockSession = { candidateId: CANDIDATE, status: 'in_progress', questions: [] }
+    expect(checkCanAnswer(empty, CANDIDATE, 'q1')).toEqual({ ok: false, error: 'no_questions' })
+    expect(recordVerdict(empty, CANDIDATE, 'q1', 'consistent')).toEqual({
+      ok: false,
+      error: 'no_questions',
+    })
+  })
+
   it('lets the candidate answer the current question', () => {
     expect(checkCanAnswer(started(), CANDIDATE, 'q1')).toEqual({
       ok: true,

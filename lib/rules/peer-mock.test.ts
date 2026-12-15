@@ -387,6 +387,12 @@ describe('completeSession', () => {
     expect(original.status).toBe('in_progress')
   })
 
+  it('rejects completing a session whose questions were all removed with its topics', () => {
+    expect(completeSession(inProgressSession({ questions: [], ratings: {} }), INTERVIEWER)).toEqual(
+      { ok: false, error: 'no_questions' },
+    )
+  })
+
   it('rejects completion while a question is unrated', () => {
     const partlyRated = inProgressSession({ ratings: { q1: { rating: 'correct' } } })
     expect(completeSession(partlyRated, INTERVIEWER)).toEqual({

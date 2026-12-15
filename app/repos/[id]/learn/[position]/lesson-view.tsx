@@ -1,15 +1,17 @@
 import type { Citation } from '@/lib/rules/citations'
-import { CitationLinks } from '../../citation-links'
+import { CitationLinks } from '@/app/citation-links'
 
 /** The explanation is model output, so it renders as plain text paragraphs (A03). */
 export function LessonView({
   owner,
   name,
+  commitSha,
   explanation,
   citations,
 }: {
   owner: string
   name: string
+  commitSha: string
   explanation: string
   citations: Citation[]
 }) {
@@ -21,7 +23,7 @@ export function LessonView({
           {paragraph.trim()}
         </p>
       ))}
-      <CitationLinks owner={owner} name={name} citations={citations} />
+      <CitationLinks owner={owner} name={name} commitSha={commitSha} citations={citations} />
     </div>
   )
 }

@@ -93,7 +93,8 @@ async function generateChecked<D, T>(
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     let reply: string
     try {
-      reply = await deps.runRepoAgent({ ...request, prompt })
+      // The regeneration below is the one retry (docs/security.md A04).
+      reply = await deps.runRepoAgent({ ...request, prompt, maxRetries: 0 })
     } catch {
       // Refusals, API failures, and early stops all surface as a retryable error to the user.
       return null

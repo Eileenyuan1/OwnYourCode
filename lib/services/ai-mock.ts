@@ -4,7 +4,6 @@ import type { RepoSnapshot } from '@/lib/ai/repo-tools'
 import {
   canViewReport,
   checkCanAnswer,
-  createAiMockSession,
   currentTurn,
   finalVerdict,
   recordVerdict,
@@ -47,7 +46,7 @@ export type StoredAiMockQuestion = NewAiMockQuestion & {
 
 export type StoredAiMock = {
   id: string
-  repo: { id: string; owner: string; name: string }
+  repo: { id: string; owner: string; name: string; commitSha: string }
   candidateId: string
   status: AiMockStatus
   /** Bumped on every write, so two requests cannot overwrite each other. */
@@ -122,7 +121,7 @@ export type AiMockFailure = {
 
 export type AiMockView = {
   id: string
-  repo: { owner: string; name: string }
+  repo: { owner: string; name: string; commitSha: string }
   status: AiMockStatus
   total: number
   /** Questions asked so far, in order. Verdicts stay hidden until the report. */
@@ -150,7 +149,7 @@ export type QuestionScore = { verdict: Verdict; points: number }
 
 export type AiMockReport = {
   id: string
-  repo: { owner: string; name: string }
+  repo: { owner: string; name: string; commitSha: string }
   questions: (ReportTurn & {
     number: number
     topicTitle: string
@@ -199,6 +198,8 @@ const MESSAGES: Record<AiMockError, string> = {
   not_candidate: NOT_FOUND.error,
   session_completed: 'This AI mock is completed and read only.',
   not_current_question: 'That question is not the current one. Reload the page.',
+  no_questions:
+    "The questions of this interview were removed when the repo's knowledge map was rebuilt. Start a new one.",
 }
 
 function failure(error: AiMockError): AiMockFailure {
@@ -256,9 +257,8 @@ export async function createAiMock(
     prompt: question.prompt,
     citations: question.citations,
   }))
-  // getByIdForUser matched the repo on userId, so the signed in user is its owner.
-  const created = createAiMockSession(userId, userId, questions)
-  if (!created.ok) return failure(created.error)
+  // getByIdForUser matched the repo on userId, so the signed in user is its owner and the
+  // candidate (PRD §3): no further ownership check is needed here.
   return { ok: true, sessionId: await deps.store.create(repo.id, userId, questions) }
 }
 
@@ -302,7 +302,11 @@ export async function getAiMockView(
     ok: true,
     view: {
       id: stored.id,
-      repo: { owner: stored.repo.owner, name: stored.repo.name },
+      repo: {
+        owner: stored.repo.owner,
+        name: stored.repo.name,
+        commitSha: stored.repo.commitSha,
+      },
       status: stored.status,
       total: stored.questions.length,
       asked,
@@ -441,7 +445,11 @@ export async function getAiMockReport(
     ok: true,
     report: {
       id: stored.id,
-      repo: { owner: stored.repo.owner, name: stored.repo.name },
+      repo: {
+        owner: stored.repo.owner,
+        name: stored.repo.name,
+        commitSha: stored.repo.commitSha,
+      },
       questions,
       contradictions,
       weakTopics: recommendWeakTopics(mastery).map(({ title, mastery: m }) => ({

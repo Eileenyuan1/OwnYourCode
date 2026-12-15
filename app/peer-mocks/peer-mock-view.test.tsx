@@ -20,7 +20,7 @@ function view(overrides: Partial<PeerMockView> = {}): PeerMockView {
   return {
     id: 'session1',
     role: 'candidate',
-    repo: { owner: 'own', name: 'app' },
+    repo: { owner: 'own', name: 'app', commitSha: '0123456789abcdef0123456789abcdef01234567' },
     status: 'in_progress',
     hasInterviewer: true,
     inviteExpiresAt: null,
@@ -42,13 +42,14 @@ describe('PeerMockSessionView', () => {
     vi.clearAllMocks()
   })
 
-  it('shows the candidate the questions with invite and revoke controls, without answers', () => {
+  it('shows the candidate the questions and the revoke control, without answers', () => {
     render(<PeerMockSessionView view={view()} />)
 
     expect(screen.getByRole('heading', { name: '1. Why JWT?' })).toBeTruthy()
     expect(screen.queryByText('Reference answer:')).toBeNull()
-    expect(screen.getByRole('button', { name: 'New invite link' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Revoke interviewer' })).toBeTruthy()
+    // A session has one interviewer (§5.4), so a new link could not be joined.
+    expect(screen.queryByRole('button', { name: 'New invite link' })).toBeNull()
     expect(screen.queryByRole('radio')).toBeNull()
   })
 
@@ -67,20 +68,26 @@ describe('PeerMockSessionView', () => {
     expect(screen.queryByRole('button', { name: 'Revoke interviewer' })).toBeNull()
   })
 
-  it('revokes and shows a new invite link once', async () => {
+  it('revokes the interviewer', async () => {
+    render(<PeerMockSessionView view={view()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke interviewer' }))
+
+    await waitFor(() => expect(revokeInterviewerAction).toHaveBeenCalledWith('session1'))
+  })
+
+  it('shows a new invite link once while there is no interviewer', async () => {
     vi.mocked(createInviteAction).mockResolvedValue({
       status: 'created',
       sessionId: 'session1',
       invitePath: `/peer/${'ab'.repeat(32)}`,
     })
-    render(<PeerMockSessionView view={view()} />)
+    render(<PeerMockSessionView view={view({ hasInterviewer: false })} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke interviewer' }))
     fireEvent.click(screen.getByRole('button', { name: 'New invite link' }))
 
     const link = (await screen.findByLabelText('Invite link')) as HTMLInputElement
     expect(link.value).toMatch(new RegExp(`/peer/${'ab'.repeat(32)}$`))
-    await waitFor(() => expect(revokeInterviewerAction).toHaveBeenCalledWith('session1'))
   })
 
   it('gives the interviewer reference answers, citation links, rating forms, and complete', async () => {
@@ -97,7 +104,7 @@ describe('PeerMockSessionView', () => {
     expect(screen.getByText('Reference answer:')).toBeTruthy()
     expect(screen.getByText('Stateless API.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'src/auth.ts' }).getAttribute('href')).toBe(
-      'https://github.com/own/app/blob/HEAD/src/auth.ts',
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/src/auth.ts',
     )
     expect((screen.getByRole('radio', { name: 'partial' }) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('Vague.')

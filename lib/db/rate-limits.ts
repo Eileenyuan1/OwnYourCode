@@ -5,8 +5,20 @@ import type { RateLimitStore } from '@/lib/services/rate-limit'
 
 const MAX_ATTEMPTS = 3
 
+/**
+ * A lost Serializable conflict (Postgres 40001 or 40P01). Prisma reports it as P2034, except at
+ * COMMIT through the pg driver adapter, which throws a DriverAdapterError whose cause has the
+ * kind TransactionWriteConflict. Two users' requests at once can hit either.
+ */
 function isSerializationFailure(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034'
+  if (error instanceof Prisma.PrismaClientKnownRequestError) return error.code === 'P2034'
+  if (!(error instanceof Error) || error.name !== 'DriverAdapterError') return false
+  const cause: unknown = error.cause
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    (cause as { kind?: unknown }).kind === 'TransactionWriteConflict'
+  )
 }
 
 /** The Prisma RateLimitStore. Takes a getter so callers that fail validation never open the database. */

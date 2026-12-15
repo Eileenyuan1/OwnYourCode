@@ -14,8 +14,8 @@ const DELTAS: Record<MasteryOutcome, number> = {
   incorrect: -10,
 }
 
-const MIN_SCORE = 0
-const MAX_SCORE = 100
+export const MIN_SCORE = 0
+export const MAX_SCORE = 100
 const WEAK_THRESHOLD = 40
 
 /** PRD §5.2: the points one outcome adds to the score, before clamping. */

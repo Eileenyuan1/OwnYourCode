@@ -8,7 +8,7 @@ import { initialInviteState, initialPeerActionState } from './peer-state'
 const BUTTON =
   'rounded-md border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700'
 
-/** The candidate's invite and revoke buttons. */
+/** The candidate's invite button (until someone joins) and revoke button (once someone has). */
 export function CandidateControls({
   sessionId,
   hasInterviewer,
@@ -28,11 +28,14 @@ export function CandidateControls({
   return (
     <div className="flex flex-col items-start gap-3">
       <div className="flex gap-2">
-        <form action={inviteAction}>
-          <button type="submit" disabled={invitePending} className={BUTTON}>
-            New invite link
-          </button>
-        </form>
+        {/* One interviewer per session (§5.4): with one joined, a new link could not be used. */}
+        {!hasInterviewer && (
+          <form action={inviteAction}>
+            <button type="submit" disabled={invitePending} className={BUTTON}>
+              New invite link
+            </button>
+          </form>
+        )}
         {hasInterviewer && (
           <form action={revokeAction}>
             <button type="submit" disabled={revokePending} className={BUTTON}>

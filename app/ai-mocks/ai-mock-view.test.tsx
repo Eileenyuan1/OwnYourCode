@@ -13,7 +13,7 @@ afterEach(cleanup)
 function view(overrides: Partial<AiMockView> = {}): AiMockView {
   return {
     id: 'session1',
-    repo: { owner: 'own', name: 'app' },
+    repo: { owner: 'own', name: 'app', commitSha: '0123456789abcdef0123456789abcdef01234567' },
     status: 'in_progress',
     total: 5,
     asked: [
@@ -44,7 +44,7 @@ const citation = { path: 'src/auth.ts', startLine: 20, endLine: 35 }
 function report(): AiMockReport {
   return {
     id: 'session1',
-    repo: { owner: 'own', name: 'app' },
+    repo: { owner: 'own', name: 'app', commitSha: '0123456789abcdef0123456789abcdef01234567' },
     questions: [
       {
         number: 1,
@@ -116,6 +116,15 @@ describe('AiMockSessionView', () => {
   })
 })
 
+describe('AiMockSessionView without questions', () => {
+  it('explains that the questions were removed instead of showing an answer box', () => {
+    render(<AiMockSessionView view={view({ total: 0, asked: [], turn: null })} />)
+
+    expect(screen.getByRole('status').textContent).toMatch(/knowledge map was\s+rebuilt/)
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
+
 describe('AiMockReportView', () => {
   it('shows each question with its verdict and a link to the cited lines', () => {
     render(<AiMockReportView report={report()} />)
@@ -127,7 +136,9 @@ describe('AiMockReportView', () => {
     expect(within(items[1]).getByText('Consistent')).toBeTruthy()
     expect(
       within(items[0]).getByRole('link', { name: 'src/auth.ts:20-35' }).getAttribute('href'),
-    ).toBe('https://github.com/own/app/blob/HEAD/src/auth.ts#L20-L35')
+    ).toBe(
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/src/auth.ts#L20-L35',
+    )
   })
 
   it("shows each question's final verdict and its §5.2 points", () => {
@@ -145,7 +156,9 @@ describe('AiMockReportView', () => {
     expect(within(section).getByText(/Why JWT\?/)).toBeTruthy()
     expect(
       within(section).getByRole('link', { name: 'src/auth.ts:20-35' }).getAttribute('href'),
-    ).toBe('https://github.com/own/app/blob/HEAD/src/auth.ts#L20-L35')
+    ).toBe(
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/src/auth.ts#L20-L35',
+    )
   })
 
   it('lists weak topics with their scores', () => {

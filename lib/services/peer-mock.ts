@@ -45,7 +45,7 @@ export type StoredPeerQuestion = NewPeerQuestion & { topicTitle: string }
  */
 export type StoredPeerMock = {
   id: string
-  repo: { id: string; owner: string; name: string }
+  repo: { id: string; owner: string; name: string; commitSha: string }
   /** Bumped on every write, so two requests cannot overwrite each other. */
   version: number
   session: PeerMockSession
@@ -113,7 +113,7 @@ export type PeerMockQuestionView = {
 export type PeerMockView = {
   id: string
   role: 'candidate' | 'interviewer'
-  repo: { owner: string; name: string }
+  repo: { owner: string; name: string; commitSha: string }
   status: PeerMockStatus
   hasInterviewer: boolean
   /** Candidate only. */
@@ -172,6 +172,8 @@ const MESSAGES: Record<PeerMockError, string> = {
   unknown_question: 'Question not found.',
   invalid_rating: 'Choose correct, partial, or incorrect, with a note of at most 500 characters.',
   unrated_questions: 'Rate every question before completing the peer mock.',
+  no_questions:
+    "The questions of this peer mock were removed when the repo's knowledge map was rebuilt. Start a new one.",
 }
 
 function failure(error: PeerMockError): PeerMockFailure {
@@ -307,7 +309,11 @@ export async function getPeerMockView(
     view: {
       id: stored.id,
       role: isCandidate ? 'candidate' : 'interviewer',
-      repo: { owner: stored.repo.owner, name: stored.repo.name },
+      repo: {
+        owner: stored.repo.owner,
+        name: stored.repo.name,
+        commitSha: stored.repo.commitSha,
+      },
       status: session.status,
       hasInterviewer: session.interviewerId !== null,
       inviteExpiresAt: isCandidate ? (session.invite?.expiresAt ?? null) : null,

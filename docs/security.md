@@ -7,12 +7,12 @@
 | A01 Access control | Every route and server action checks the user may access the repo or session. PRD §5.4 enforced server side. |
 | A02 Crypto | Invite tokens: `crypto.randomBytes(32)`, expire in 7 days. |
 | A03 Injection | Prisma only, no raw SQL. No `dangerouslySetInnerHTML` with repo content. Repo content is data, never prompt instructions. |
-| A04 Insecure design | Agent tools are read-only, scoped to one repo, and cap their output. One user request per interview turn. Each agent run uses at most 12 model iterations and a 60 s timeout per call. A turn gets one retry: where a reply with invalid citations is regenerated once (PRD §6), that regeneration is the retry and the SDK makes no HTTP retries (`maxRetries: 0`, done for AI mock). AI pages set `maxDuration` to 300 s; an AI mock turn aborts at 240 s, so it releases its rate limit slot instead of holding it for 10 minutes. |
+| A04 Insecure design | Agent tools are read-only, scoped to one repo, and cap their output. One user request per interview turn. Each agent run uses at most 12 model iterations and a 60 s timeout per call. A turn gets one retry: where a reply with invalid citations is regenerated once (PRD §6), that regeneration is the retry and the SDK makes no HTTP retries (`maxRetries: 0`, in every generator: knowledge map, lesson, peer questions, AI mock). AI pages set `maxDuration` to 300 s; an AI mock turn aborts at 240 s, so it releases its rate limit slot instead of holding it for 10 minutes. |
 | A05 Misconfiguration | Secrets only in env vars, never `NEXT_PUBLIC_*`. No stack traces to users. |
 | A06 Vulnerable components | `npm audit` in CI. |
 | A07 Auth failures | GitHub OAuth via Auth.js only. |
 | A08 Integrity | `main` requires passing CI; only `main` deploys to production. |
-| A09 Logging | Log access denials, never tokens or repo contents. |
+| A09 Logging | Log access denials, never tokens or repo contents. Known exposure: a signed out visitor to an invite link is sent to sign in with `callbackUrl=/peer/{token}`, so the raw invite token can appear in request logs of the sign-in route. It expires in 7 days, is single use (one interviewer per session), and stops working once the candidate revokes. |
 | A10 SSRF | Server fetches only GitHub hosts with validated owner and repo. |
 
 ## Known limitations

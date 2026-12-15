@@ -49,6 +49,25 @@ jobs:
   e2e:
     name: E2E tests (Playwright)
     runs-on: ubuntu-latest
+    # A throwaway Postgres for the Peer Mock and AI Mock specs; e2e/global-setup.ts migrates
+    # and seeds it. The AI is the fake in e2e/fake-anthropic.mjs, never the real API.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e
+          POSTGRES_DB: ownyourcode_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Read only by e2e/database.ts, which passes it to the app server as DATABASE_URL.
+      E2E_DATABASE_URL: postgresql://e2e:e2e@localhost:5432/ownyourcode_e2e
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

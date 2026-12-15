@@ -63,6 +63,7 @@ export function PeerMockSessionView({ view }: { view: PeerMockView }) {
                 <CitationLinks
                   owner={view.repo.owner}
                   name={view.repo.name}
+                  commitSha={view.repo.commitSha}
                   citations={question.answer.citations}
                 />
               </div>

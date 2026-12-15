@@ -7,11 +7,13 @@ export function KnowledgeMapView({
   repoId,
   owner,
   name,
+  commitSha,
   topics,
 }: {
   repoId: string
   owner: string
   name: string
+  commitSha: string
   topics: KnowledgeTopic[]
 }) {
   return (
@@ -28,7 +30,13 @@ export function KnowledgeMapView({
             </Link>
           </div>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{topic.summary}</p>
-          <CitationLinks owner={owner} name={name} citations={topic.citations} className="mt-3" />
+          <CitationLinks
+            owner={owner}
+            name={name}
+            commitSha={commitSha}
+            citations={topic.citations}
+            className="mt-3"
+          />
         </li>
       ))}
     </ol>

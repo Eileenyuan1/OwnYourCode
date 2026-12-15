@@ -11,6 +11,7 @@ describe('KnowledgeMapView', () => {
         repoId="repo1"
         owner="own"
         name="app"
+        commitSha="0123456789abcdef0123456789abcdef01234567"
         topics={[
           {
             title: 'Auth',
@@ -32,15 +33,23 @@ describe('KnowledgeMapView', () => {
       .map((a) => a.getAttribute('href'))
       .filter((href) => href?.startsWith('https://'))
     expect(hrefs).toEqual([
-      'https://github.com/own/app/blob/HEAD/src/auth.ts#L3-L9',
-      'https://github.com/own/app/blob/HEAD/src/a%20b.ts#L4',
-      'https://github.com/own/app/blob/HEAD/README.md',
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/src/auth.ts#L3-L9',
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/src/a%20b.ts#L4',
+      'https://github.com/own/app/blob/0123456789abcdef0123456789abcdef01234567/README.md',
     ])
   })
 
   it('links each topic to its Learn page by position (F4)', () => {
     const topic = { title: 'T', summary: 's', citations: [] }
-    render(<KnowledgeMapView repoId="repo1" owner="own" name="app" topics={[topic, topic]} />)
+    render(
+      <KnowledgeMapView
+        repoId="repo1"
+        owner="own"
+        name="app"
+        commitSha="0123456789abcdef0123456789abcdef01234567"
+        topics={[topic, topic]}
+      />,
+    )
 
     const learn = screen.getAllByRole('link', { name: /learn/i })
     expect(learn.map((a) => a.getAttribute('href'))).toEqual([
@@ -55,6 +64,7 @@ describe('KnowledgeMapView', () => {
         repoId="repo1"
         owner="own"
         name="app"
+        commitSha="0123456789abcdef0123456789abcdef01234567"
         topics={[{ title: '<img src=x onerror=alert(1)>', summary: 's', citations: [] }]}
       />,
     )

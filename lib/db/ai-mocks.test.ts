@@ -131,6 +131,19 @@ describe('createAiMockStore recordAnswer (§5.2, §5.3, #14)', () => {
     expect(await savedAnswer('other-q1')).toBeNull()
     expect(await mastery()).toBeNull()
   })
+
+  it("writes nothing when the candidate is not the session's (A01)", async () => {
+    expect(
+      await store.recordAnswer(sessionId, 0, 'in_progress', write('q1'), OTHER_USER, {
+        topicId: authId,
+        outcome: 'consistent',
+      }),
+    ).toBe(false)
+
+    expect((await store.findByIdForCandidate(CANDIDATE, sessionId))?.version).toBe(0)
+    expect(await savedAnswer('q1')).toBeNull()
+    expect(await db.mastery.count()).toBe(0)
+  })
 })
 
 describe('createAiMockStore findByIdForCandidate (A01, #14)', () => {
