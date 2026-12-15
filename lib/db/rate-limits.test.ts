@@ -135,6 +135,40 @@ describe('concurrent requests (security review, log 27)', () => {
     expect(transaction).toHaveBeenCalledTimes(3)
   })
 
+  it('also retries the conflict the pg adapter reports at COMMIT', async () => {
+    const atCommit = Object.assign(new Error('serialization failure'), {
+      name: 'DriverAdapterError',
+      cause: { kind: 'TransactionWriteConflict' },
+    })
+    const transaction = vi
+      .fn()
+      .mockRejectedValueOnce(atCommit)
+      .mockResolvedValue({ allowed: true, eventId: 'e' })
+
+    const result = await createRateLimitStore(() => clientWith(transaction)).acquire(
+      'u',
+      'ai',
+      CAPPED,
+      NOW,
+    )
+
+    expect(result).toEqual({ allowed: true, eventId: 'e' })
+    expect(transaction).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not retry other driver adapter errors', async () => {
+    const other = Object.assign(new Error('gone'), {
+      name: 'DriverAdapterError',
+      cause: { kind: 'TableDoesNotExist' },
+    })
+    const transaction = vi.fn().mockRejectedValue(other)
+
+    await expect(
+      createRateLimitStore(() => clientWith(transaction)).acquire('u', 'ai', CAPPED, NOW),
+    ).rejects.toBe(other)
+    expect(transaction).toHaveBeenCalledTimes(1)
+  })
+
   it('gives up after 3 conflicts by throwing, so the action refuses the request', async () => {
     const transaction = vi.fn().mockRejectedValue(conflict())
     const store = createRateLimitStore(() => clientWith(transaction))
