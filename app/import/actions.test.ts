@@ -32,6 +32,7 @@ const store = {
   create: vi.fn<DbRepoStore['create']>(),
   getByIdForUser: vi.fn<DbRepoStore['getByIdForUser']>(),
   refresh: vi.fn<DbRepoStore['refresh']>(),
+  listForUser: vi.fn<DbRepoStore['listForUser']>(),
 }
 
 function formWith(url?: string | Blob): FormData {

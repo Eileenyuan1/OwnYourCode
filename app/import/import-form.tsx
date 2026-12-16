@@ -2,12 +2,9 @@
 
 import Link from 'next/link'
 import { useActionState } from 'react'
+import { FileTree } from '@/app/file-tree'
 import { importRepoAction } from './actions'
 import { initialImportState } from './import-state'
-
-function formatSize(bytes: number): string {
-  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`
-}
 
 export function ImportForm() {
   const [state, formAction, pending] = useActionState(importRepoAction, initialImportState)
@@ -61,14 +58,7 @@ export function ImportForm() {
                 </p>
               )}
             </div>
-            <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 font-mono text-sm dark:divide-zinc-800 dark:border-zinc-800">
-              {state.files.map((file) => (
-                <li key={file.path} className="flex justify-between gap-4 px-3 py-1.5">
-                  <span className="truncate">{file.path}</span>
-                  <span className="shrink-0 text-zinc-500">{formatSize(file.size)}</span>
-                </li>
-              ))}
-            </ul>
+            <FileTree files={state.files} />
           </section>
         )}
       </div>

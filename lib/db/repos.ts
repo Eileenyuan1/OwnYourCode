@@ -7,7 +7,11 @@ import type { RepoStore, SavedRepo } from '@/lib/services/import-repo'
 export type DbRepoStore = RepoStore & {
   /** The repo if it belongs to this user, otherwise null, so another user's repo looks missing. */
   getByIdForUser: (userId: string, repoId: string) => Promise<SavedRepo | null>
+  /** This user's repos for the home page, newest import first. */
+  listForUser: (userId: string) => Promise<RepoSummary[]>
 }
+
+export type RepoSummary = { id: string; owner: string; name: string; fileCount: number }
 
 // Never selects file content: it can be large and the import page does not need it.
 const savedRepoSelect = {
@@ -95,7 +99,17 @@ export function createRepoStore(db: PrismaClient): DbRepoStore {
     })
   }
 
-  return { findForUser, create, refresh, getByIdForUser }
+  async function listForUser(userId: string): Promise<RepoSummary[]> {
+    // A01: only this user's rows. Counts files in SQL, so no paths or content are loaded.
+    const rows = await db.repo.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      select: { id: true, owner: true, name: true, _count: { select: { files: true } } },
+    })
+    return rows.map(({ _count, ...repo }) => ({ ...repo, fileCount: _count.files }))
+  }
+
+  return { findForUser, create, refresh, getByIdForUser, listForUser }
 }
 
 /**
@@ -110,5 +124,6 @@ export function lazyRepoStore(getClient: () => PrismaClient): DbRepoStore {
     create: (...args) => get().create(...args),
     refresh: (...args) => get().refresh(...args),
     getByIdForUser: (...args) => get().getByIdForUser(...args),
+    listForUser: (...args) => get().listForUser(...args),
   }
 }

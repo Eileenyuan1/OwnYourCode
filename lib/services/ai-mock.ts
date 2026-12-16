@@ -121,7 +121,8 @@ export type AiMockFailure = {
 
 export type AiMockView = {
   id: string
-  repo: { owner: string; name: string; commitSha: string }
+  /** `id` is for the link back to the repo page; only the candidate sees an AI mock. */
+  repo: { id: string; owner: string; name: string; commitSha: string }
   status: AiMockStatus
   total: number
   /** Questions asked so far, in order. Verdicts stay hidden until the report. */
@@ -149,7 +150,7 @@ export type QuestionScore = { verdict: Verdict; points: number }
 
 export type AiMockReport = {
   id: string
-  repo: { owner: string; name: string; commitSha: string }
+  repo: { id: string; owner: string; name: string; commitSha: string }
   questions: (ReportTurn & {
     number: number
     topicTitle: string
@@ -303,6 +304,7 @@ export async function getAiMockView(
     view: {
       id: stored.id,
       repo: {
+        id: stored.repo.id,
         owner: stored.repo.owner,
         name: stored.repo.name,
         commitSha: stored.repo.commitSha,
@@ -446,6 +448,7 @@ export async function getAiMockReport(
     report: {
       id: stored.id,
       repo: {
+        id: stored.repo.id,
         owner: stored.repo.owner,
         name: stored.repo.name,
         commitSha: stored.repo.commitSha,

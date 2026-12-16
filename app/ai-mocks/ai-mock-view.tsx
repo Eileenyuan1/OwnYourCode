@@ -1,4 +1,5 @@
 import { CitationLinks } from '@/app/citation-links'
+import { MockNav } from '@/app/mock-nav'
 import type { Verdict } from '@/lib/rules/ai-mock'
 import type { AiMockReport, AiMockView, ReportTurn } from '@/lib/services/ai-mock'
 import { AnswerForm } from './answer-form'
@@ -34,6 +35,7 @@ export function AiMockSessionView({ view }: { view: AiMockView }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <MockNav repo={view.repo} />
       <Heading repo={view.repo} title="AI mock interview" />
 
       {turn && current && (
@@ -133,6 +135,7 @@ export function AiMockReportView({ report }: { report: AiMockReport }) {
   const { repo } = report
   return (
     <div className="flex flex-col gap-8">
+      <MockNav repo={repo} />
       <div className="flex flex-col gap-2">
         <Heading repo={repo} title="AI mock report" />
         <p className="text-zinc-600 dark:text-zinc-400">

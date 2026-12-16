@@ -114,6 +114,8 @@ export type PeerMockView = {
   id: string
   role: 'candidate' | 'interviewer'
   repo: { owner: string; name: string; commitSha: string }
+  /** Candidate only, for the link back to the repo page; the interviewer may not open it. */
+  repoId: string | null
   status: PeerMockStatus
   hasInterviewer: boolean
   /** Candidate only. */
@@ -314,6 +316,7 @@ export async function getPeerMockView(
         name: stored.repo.name,
         commitSha: stored.repo.commitSha,
       },
+      repoId: isCandidate ? stored.repo.id : null,
       status: session.status,
       hasInterviewer: session.interviewerId !== null,
       inviteExpiresAt: isCandidate ? (session.invite?.expiresAt ?? null) : null,

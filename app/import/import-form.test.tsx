@@ -77,8 +77,10 @@ describe('ImportForm', () => {
     expect(screen.getByRole('link', { name: /open knowledge map/i }).getAttribute('href')).toMatch(
       /^\/repos\/.+/,
     )
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent)
-    expect(items).toEqual(['README.md512 B', 'src/index.ts2.0 KB'])
+    // The shared FileTree: root files and first level folders are open.
+    expect(screen.getByText('README.md').closest('li')?.textContent).toBe('README.md512 B')
+    expect(screen.getByRole('button', { name: 'src/' }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('index.ts').closest('li')?.textContent).toBe('index.ts2.0 KB')
   })
 
   it('says when the repo was already imported', async () => {

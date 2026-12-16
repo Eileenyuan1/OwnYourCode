@@ -134,6 +134,25 @@ describe('createRepoStore', () => {
     })
   })
 
+  describe('listForUser (home page)', () => {
+    it('returns an empty list when the user has no repos', async () => {
+      expect(await store.listForUser('user-1')).toEqual([])
+    })
+
+    it("lists only this user's repos, newest import first, with the kept file count", async () => {
+      const older = await store.create('user-1', 'owner', 'old', SHA, keptFiles)
+      const newer = await store.create('user-1', 'owner', 'new', SHA, files(2))
+      await store.create('user-2', 'owner', 'theirs', SHA, keptFiles)
+      await db.repo.update({ where: { id: older.id }, data: { createdAt: new Date('2026-01-01') } })
+      await db.repo.update({ where: { id: newer.id }, data: { createdAt: new Date('2026-02-01') } })
+
+      expect(await store.listForUser('user-1')).toEqual([
+        { id: newer.id, owner: 'owner', name: 'new', fileCount: 2 },
+        { id: older.id, owner: 'owner', name: 'old', fileCount: 3 },
+      ])
+    })
+  })
+
   describe('refresh, for a repo saved before #27 with no commit SHA', () => {
     /** A row as the #27 migration leaves it: an empty SHA, some file text, and a map. */
     async function legacyRepo(userId = 'user-1') {
@@ -217,6 +236,9 @@ describe('lazyRepoStore', () => {
     expect(await lazy.findForUser('user-1', 'owner', 'repo')).toEqual(created)
     expect(await lazy.getByIdForUser('user-1', created.id)).toEqual(created)
     expect(await lazy.refresh('user-1', created.id, NEW_SHA, files(1))).toEqual(created)
+    expect(await lazy.listForUser('user-1')).toEqual([
+      { id: created.id, owner: 'owner', name: 'repo', fileCount: 3 },
+    ])
     expect(getClient).toHaveBeenCalledOnce()
   })
 })

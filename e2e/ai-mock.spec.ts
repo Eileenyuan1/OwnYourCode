@@ -27,6 +27,14 @@ test('candidate starts an AI mock, answers, gets one follow-up, and sees the rep
     await page.getByRole('button', { name: 'Submit answer' }).click()
   }
 
+  const back = page.getByRole('navigation', { name: 'Back' })
+  await expect(back.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
+  await expect(back.getByRole('link', { name: `← e2e-owner/${REPOS.ai.id}` })).toHaveAttribute(
+    'href',
+    `/repos/${REPOS.ai.id}`,
+  )
+  const sessionPath = new URL(page.url()).pathname
+
   // Question 1: a vague answer opens exactly one follow-up.
   await expect(page.getByText('Question 1 of 5')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'AI question 1?' })).toBeVisible()
@@ -52,4 +60,12 @@ test('candidate starts an AI mock, answers, gets one follow-up, and sees the rep
     'href',
     /\/blob\/0123456789abcdef0123456789abcdef01234567\/src\/auth\.ts#L1$/,
   )
+
+  // From the report back to the repo page, where the completed session still opens its report.
+  await back.getByRole('link', { name: `← e2e-owner/${REPOS.ai.id}` }).click()
+  await expect(page).toHaveURL(new RegExp(`/repos/${REPOS.ai.id}$`))
+  await page.locator(`a[href="${sessionPath}"]`).click()
+  await expect(page.getByRole('heading', { name: /AI mock report/ })).toBeVisible()
+  await back.getByRole('link', { name: 'Back to home' }).click()
+  await expect(page).toHaveURL(/\/$/)
 })
