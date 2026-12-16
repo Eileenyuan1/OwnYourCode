@@ -13,7 +13,12 @@ afterEach(cleanup)
 function view(overrides: Partial<AiMockView> = {}): AiMockView {
   return {
     id: 'session1',
-    repo: { owner: 'own', name: 'app', commitSha: '0123456789abcdef0123456789abcdef01234567' },
+    repo: {
+      id: 'repo1',
+      owner: 'own',
+      name: 'app',
+      commitSha: '0123456789abcdef0123456789abcdef01234567',
+    },
     status: 'in_progress',
     total: 5,
     asked: [
@@ -44,7 +49,12 @@ const citation = { path: 'src/auth.ts', startLine: 20, endLine: 35 }
 function report(): AiMockReport {
   return {
     id: 'session1',
-    repo: { owner: 'own', name: 'app', commitSha: '0123456789abcdef0123456789abcdef01234567' },
+    repo: {
+      id: 'repo1',
+      owner: 'own',
+      name: 'app',
+      commitSha: '0123456789abcdef0123456789abcdef01234567',
+    },
     questions: [
       {
         number: 1,
@@ -181,5 +191,32 @@ describe('AiMockReportView', () => {
 
     expect(screen.getByText('No answer contradicted the code.')).toBeTruthy()
     expect(screen.getByText('No weak topics right now.')).toBeTruthy()
+  })
+})
+
+describe('the way back from an AI mock', () => {
+  function backLinks() {
+    const nav = screen.getByRole('navigation', { name: 'Back' })
+    return within(nav)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')])
+  }
+
+  it('links home and to the repo during the session', () => {
+    render(<AiMockSessionView view={view()} />)
+
+    expect(backLinks()).toEqual([
+      ['Back to home', '/'],
+      ['← own/app', '/repos/repo1'],
+    ])
+  })
+
+  it('links home and to the repo on the finished report', () => {
+    render(<AiMockReportView report={report()} />)
+
+    expect(backLinks()).toEqual([
+      ['Back to home', '/'],
+      ['← own/app', '/repos/repo1'],
+    ])
   })
 })

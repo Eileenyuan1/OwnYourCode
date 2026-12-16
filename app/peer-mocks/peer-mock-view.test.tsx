@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PeerMockView } from '@/lib/services/peer-mock'
 import {
@@ -21,6 +21,7 @@ function view(overrides: Partial<PeerMockView> = {}): PeerMockView {
     id: 'session1',
     role: 'candidate',
     repo: { owner: 'own', name: 'app', commitSha: '0123456789abcdef0123456789abcdef01234567' },
+    repoId: 'repo1',
     status: 'in_progress',
     hasInterviewer: true,
     inviteExpiresAt: null,
@@ -138,5 +139,34 @@ describe('PeerMockSessionView', () => {
     expect(screen.getByText(/Clear\./)).toBeTruthy()
     expect(screen.queryByRole('radio')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('the way back from a peer mock', () => {
+  afterEach(cleanup)
+
+  function backLinks() {
+    const nav = screen.getByRole('navigation', { name: 'Back' })
+    return within(nav)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')])
+  }
+
+  it.each(['in_progress', 'completed'] as const)(
+    'links the candidate home and to the repo when %s',
+    (status) => {
+      render(<PeerMockSessionView view={view({ status })} />)
+
+      expect(backLinks()).toEqual([
+        ['Back to home', '/'],
+        ['← own/app', '/repos/repo1'],
+      ])
+    },
+  )
+
+  it('links the interviewer only home, since the repo page is not theirs (§5.4)', () => {
+    render(<PeerMockSessionView view={view({ role: 'interviewer', repoId: null })} />)
+
+    expect(backLinks()).toEqual([['Back to home', '/']])
   })
 })

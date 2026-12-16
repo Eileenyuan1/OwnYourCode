@@ -38,6 +38,9 @@ test('candidate creates a peer mock, the interviewer joins, rates, and completes
   await interviewer.getByRole('button', { name: 'Join as interviewer' }).click()
   await expect(interviewer).toHaveURL(new RegExp(`${sessionPath}$`))
   await expect(interviewer.getByText('Reference answer:')).toHaveCount(5)
+  // §5.4: the interviewer gets the home link only, never a link to the candidate's repo.
+  const interviewerBack = interviewer.getByRole('navigation', { name: 'Back' })
+  await expect(interviewerBack.getByRole('link')).toHaveText(['Back to home'])
 
   // Rate each question: two correct, one partial, two incorrect, with a note on the first.
   const ratings = ['correct', 'partial', 'incorrect', 'correct', 'incorrect'] as const
@@ -60,6 +63,15 @@ test('candidate creates a peer mock, the interviewer joins, rates, and completes
   await expect(candidate.getByText(/Clear and specific\./)).toBeVisible()
   await expect(candidate.getByText('partial', { exact: true })).toBeVisible()
   await expect(candidate.getByText('incorrect', { exact: true })).toHaveCount(2)
+
+  // The candidate can go back to the repo page from the finished session.
+  const candidateBack = candidate.getByRole('navigation', { name: 'Back' })
+  await expect(candidateBack.getByRole('link', { name: 'Back to home' })).toHaveAttribute(
+    'href',
+    '/',
+  )
+  await candidateBack.getByRole('link', { name: `← e2e-owner/${REPOS.peer.id}` }).click()
+  await expect(candidate).toHaveURL(new RegExp(`/repos/${REPOS.peer.id}$`))
 
   await candidateContext.close()
   await interviewerContext.close()

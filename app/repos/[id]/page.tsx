@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { CreateAiMockForm } from '@/app/ai-mocks/create-ai-mock-form'
+import { FileTree } from '@/app/file-tree'
 import { CreatePeerMockForm } from '@/app/peer-mocks/create-peer-mock-form'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { createAiMockStore } from '@/lib/db/ai-mocks'
@@ -141,6 +142,12 @@ async function RepoView({ params }: { params: Promise<{ id: string }> }) {
           )}
         </section>
       )}
+      <section aria-labelledby="files" className="flex flex-col gap-4">
+        <h2 id="files" className="text-xl font-semibold">
+          Files
+        </h2>
+        <FileTree files={repo.files} />
+      </section>
     </>
   )
 }

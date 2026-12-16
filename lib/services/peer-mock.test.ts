@@ -389,6 +389,7 @@ describe('getPeerMockView', () => {
       hasInterviewer: true,
       inviteExpiresAt: new Date(NOW.getTime() + INVITE_TTL_MS),
       repo: { owner: 'own', name: 'app' },
+      repoId,
     })
     if (!result.ok) return
     expect(result.view.questions).toHaveLength(5)
@@ -414,6 +415,8 @@ describe('getPeerMockView', () => {
       id: sessionId,
       role: 'interviewer',
       inviteExpiresAt: null,
+      // §5.4: the interviewer sees only this session, so no link to the candidate's repo.
+      repoId: null,
     })
     if (!result.ok) return
     expect(result.view.questions[0].answer).toEqual({

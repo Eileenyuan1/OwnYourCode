@@ -464,6 +464,7 @@ describe('getAiMockView', () => {
     })
     const view = await getAiMockView(CANDIDATE, sessionId, deps)
     expect(view.ok).toBe(true)
+    expect(view.ok && view.view.repo.id).toBe(repoId)
     expect(JSON.stringify(view)).not.toContain('contradicts')
   })
 })
@@ -505,6 +506,7 @@ describe('getAiMockReport', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     const { report } = result
+    expect(report.repo.id).toBe(repoId)
     expect(report.questions.map((q) => q.verdict)).toEqual([
       'contradicts',
       'consistent',

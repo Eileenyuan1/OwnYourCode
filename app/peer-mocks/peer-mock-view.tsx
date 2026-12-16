@@ -1,4 +1,5 @@
 import { CitationLinks } from '@/app/citation-links'
+import { MockNav } from '@/app/mock-nav'
 import type { PeerMockView } from '@/lib/services/peer-mock'
 import { CandidateControls } from './candidate-controls'
 import { CompleteForm } from './complete-form'
@@ -20,6 +21,7 @@ export function PeerMockSessionView({ view }: { view: PeerMockView }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <MockNav repo={view.repoId ? { ...view.repo, id: view.repoId } : null} />
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">
           Peer mock on <span className="font-mono">{`${view.repo.owner}/${view.repo.name}`}</span>
